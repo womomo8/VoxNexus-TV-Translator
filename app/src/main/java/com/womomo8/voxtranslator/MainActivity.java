@@ -108,9 +108,7 @@ public class MainActivity extends Activity {
             String result = nativeTranslate(text);
             long elapsed = System.currentTimeMillis() - start;
             runOnUiThread(() -> {
-                output.setText(result + "
-
-界面总耗时：" + elapsed + " ms");
+output.setText(result + "\n\n界面总耗时：" + elapsed + " ms");
                 translate.setEnabled(true);
             });
         });
