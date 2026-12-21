@@ -1,120 +1,303 @@
+
 package com.womomo8.voxtranslator;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Environment;
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.view.View;
 import android.widget.*;
+import android.app.AlertDialog;
 import java.io.*;
+import java.util.ArrayList;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     static { System.loadLibrary("vox_jni"); }
+
     private static native String nativeLoad(String path);
     private static native String nativeTranslate(String text);
     private static native void nativeClose();
+
     private static final int PICK_MODEL = 7;
+    private static final int REQUEST_STORAGE = 8;
+
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private TextView status, output;
     private EditText input;
     private Button translate;
 
-    @Override public void onCreate(Bundle state) {
+    @Override
+    public void onCreate(Bundle state) {
         super.onCreate(state);
+
         getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            View.SYSTEM_UI_FLAG_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        );
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(28,18,28,18);
+        root.setPadding(28, 18, 28, 18);
         root.setBackgroundColor(0xfff4f1e9);
 
         TextView title = new TextView(this);
         title.setText("VoxNexus 英文→简体中文翻译测试");
-        title.setTextSize(26); title.setTextColor(0xff182b26); root.addView(title);
+        title.setTextSize(26);
+        title.setTextColor(0xff182b26);
+        root.addView(title);
 
         status = new TextView(this);
-        status.setText("尚未加载模型。先导入约346MB的GGUF模型。");
-        status.setTextSize(17); root.addView(status);
+        status.setText("尚未加载模型。请选择模型文件。");
+        status.setTextSize(17);
+        root.addView(status);
+
+        Button scan = new Button(this);
+        scan.setText("① 自动扫描 Download 下载目录");
+        scan.setOnClickListener(v -> requestStorageAndScan());
+        root.addView(scan);
 
         Button pick = new Button(this);
-        pick.setText("① 导入翻译模型（只需一次）");
-        pick.setOnClickListener(v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            i.setType("*/*"); i.addCategory(Intent.CATEGORY_OPENABLE);
-            startActivityForResult(i, PICK_MODEL);
-        });
+        pick.setText("② 浏览内部存储 / U盘选择模型");
+        pick.setOnClickListener(v -> openPicker(Intent.ACTION_OPEN_DOCUMENT));
         root.addView(pick);
 
+        Button fallback = new Button(this);
+        fallback.setText("文件选择备用入口");
+        fallback.setOnClickListener(v -> openPicker(Intent.ACTION_GET_CONTENT));
+        root.addView(fallback);
+
         input = new EditText(this);
-        input.setTextSize(20); input.setMinLines(2);
+        input.setTextSize(20);
+        input.setMinLines(2);
         input.setHint("输入英文，例如：Where is the nearest subway station?");
         root.addView(input);
 
         Button sample = new Button(this);
         sample.setText("填入测试句");
         sample.setOnClickListener(v -> input.setText(
-            "The government announced a new plan to improve public transport and reduce traffic congestion across the city."));
+            "The government announced a new plan to improve public transport and reduce traffic congestion across the city."
+        ));
         root.addView(sample);
 
         translate = new Button(this);
-        translate.setText("② 翻译"); translate.setEnabled(false);
-        translate.setOnClickListener(v -> runTranslation()); root.addView(translate);
+        translate.setText("③ 翻译");
+        translate.setEnabled(false);
+        translate.setOnClickListener(v -> runTranslation());
+        root.addView(translate);
 
         output = new TextView(this);
-        output.setTextSize(21); output.setTextColor(0xff17211e);
-        output.setText("中文译文会显示在这里"); output.setPadding(0,18,0,0);
-        root.addView(output, new LinearLayout.LayoutParams(-1,0,1));
+        output.setTextSize(21);
+        output.setTextColor(0xff17211e);
+        output.setText("中文译文会显示在这里");
+        output.setPadding(0, 18, 0, 0);
+        root.addView(output, new LinearLayout.LayoutParams(-1, 0, 1));
 
         TextView note = new TextView(this);
         note.setText("离线运行，不需要网络/API Key。测试版仅验证文字翻译速度和质量。");
-        note.setTextSize(14); root.addView(note);
+        note.setTextSize(14);
+        root.addView(note);
+
         setContentView(root);
     }
 
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode,resultCode,data);
-        if (requestCode == PICK_MODEL && resultCode == RESULT_OK && data != null) {
+    private void requestStorageAndScan() {
+        if (android.os.Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
+                REQUEST_STORAGE
+            );
+        } else {
+            scanDownload();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+        int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+
+        if (requestCode == REQUEST_STORAGE) {
+            if (results.length > 0 &&
+                results[0] == PackageManager.PERMISSION_GRANTED) {
+                scanDownload();
+            } else {
+                status.setText("未获得存储读取权限。仍可使用文件选择器导入。");
+            }
+        }
+    }
+
+    private void scanDownload() {
+        File dir = Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS
+        );
+
+        if (dir == null || !dir.isDirectory()) {
+            status.setText("没有找到 Download 下载目录，请使用文件选择器。");
+            return;
+        }
+
+        File[] files = dir.listFiles((d, name) ->
+            name.toLowerCase(Locale.ROOT).endsWith(".gguf")
+        );
+
+        if (files == null || files.length == 0) {
+            status.setText("Download 目录没有找到 GGUF 文件，请检查文件位置或使用 U盘入口。");
+            return;
+        }
+
+        if (files.length == 1) {
+            confirmImport(files[0]);
+            return;
+        }
+
+        String[] names = new String[files.length];
+        for (int i = 0; i < files.length; i++) {
+            names[i] = files[i].getName();
+        }
+
+        new AlertDialog.Builder(this)
+            .setTitle("发现多个 GGUF 模型")
+            .setItems(names, (dialog, which) -> confirmImport(files[which]))
+            .setNegativeButton("取消", null)
+            .show();
+    }
+
+    private void confirmImport(File file) {
+        long size = file.length() / (1024 * 1024);
+
+        new AlertDialog.Builder(this)
+            .setTitle("确认导入模型")
+            .setMessage("文件：" + file.getName() +
+                "\n大小：" + size + " MB\n\n是否导入？")
+            .setPositiveButton("导入", (dialog, which) -> {
+                worker.execute(() -> {
+                    try {
+                        importAndLoad(new FileInputStream(file));
+                    } catch (Exception e) {
+                        showError("读取文件失败：" + e.getMessage());
+                    }
+                });
+            })
+            .setNegativeButton("取消", null)
+            .show();
+    }
+
+    private void openPicker(String action) {
+        try {
+            Intent intent = new Intent(action);
+            intent.setType("*/*");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(intent, PICK_MODEL);
+        } catch (Exception e) {
+            status.setText("无法打开文件选择器：" + e.getMessage());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(
+        int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == PICK_MODEL &&
+            resultCode == RESULT_OK && data != null) {
+
             Uri uri = data.getData();
-            status.setText("正在复制模型，请稍候…");
+            if (uri == null) {
+                status.setText("没有取得文件地址，请重新选择。");
+                return;
+            }
+
+            try {
+                getContentResolver().takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                );
+            } catch (Exception ignored) {
+                // 部分文件选择器不提供持久授权，继续使用当前授权。
+            }
+
+            status.setText("正在读取模型文件，请稍候……");
+
             worker.execute(() -> {
                 try {
-                    File dest = new File(getFilesDir(), "VoxNexus-MT-0.6B-Q4_0.gguf");
-                    try (InputStream in = getContentResolver().openInputStream(uri);
-                         OutputStream out = new FileOutputStream(dest)) {
-                        byte[] b = new byte[1024*1024]; int n;
-                        while ((n = in.read(b)) > 0) out.write(b,0,n);
-                    }
-                    String result = nativeLoad(dest.getAbsolutePath());
-                    runOnUiThread(() -> {
-                        status.setText(result.equals("OK") ? "模型已加载，可以开始翻译。" : "模型加载失败：" + result);
-                        translate.setEnabled(result.equals("OK"));
-                    });
+                    InputStream in = getContentResolver().openInputStream(uri);
+                    if (in == null) throw new IOException("无法打开所选文件");
+                    importAndLoad(in);
                 } catch (Exception e) {
-                    runOnUiThread(() -> status.setText("导入失败：" + e.getMessage()));
+                    showError("导入失败：" + e.getMessage());
                 }
             });
         }
     }
 
+    private void importAndLoad(InputStream in) throws Exception {
+        File dest = new File(
+            getFilesDir(), "VoxNexus-MT-0.6B-Q4_0.gguf"
+        );
+
+        runOnUiThread(() -> status.setText("正在复制模型，请耐心等待……"));
+
+        try (InputStream source = in;
+             OutputStream out = new FileOutputStream(dest)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int n;
+            while ((n = source.read(buffer)) != -1) {
+                out.write(buffer, 0, n);
+            }
+            out.flush();
+        }
+
+        if (dest.length() < 1024 * 1024) {
+            throw new IOException("模型文件太小，可能没有完整复制。");
+        }
+
+        runOnUiThread(() -> status.setText("模型文件已复制，正在加载引擎……"));
+
+        String result = nativeLoad(dest.getAbsolutePath());
+
+        runOnUiThread(() -> {
+            status.setText(
+                "OK".equals(result)
+                    ? "模型已加载，可以开始翻译。"
+                    : "模型加载失败：" + result
+            );
+            translate.setEnabled("OK".equals(result));
+        });
+    }
+
+    private void showError(String message) {
+        runOnUiThread(() -> status.setText(message));
+    }
+
     private void runTranslation() {
         String text = input.getText().toString().trim();
         if (text.isEmpty()) return;
-        translate.setEnabled(false); output.setText("正在翻译…");
+
+        translate.setEnabled(false);
+        output.setText("正在翻译……");
+
         worker.execute(() -> {
             long start = System.currentTimeMillis();
             String result = nativeTranslate(text);
             long elapsed = System.currentTimeMillis() - start;
+
             runOnUiThread(() -> {
-output.setText(result + "\n\n界面总耗时：" + elapsed + " ms");
+                output.setText(result + "\n\n界面总耗时：" + elapsed + " ms");
                 translate.setEnabled(true);
             });
         });
     }
 
-    @Override protected void onDestroy() {
+    @Override
+    protected void onDestroy() {
         worker.execute(MainActivity::nativeClose);
         worker.shutdown();
         super.onDestroy();
