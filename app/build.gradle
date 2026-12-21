@@ -11,10 +11,29 @@ android {
         versionCode 1
         versionName '0.1-test'
         ndk { abiFilters 'armeabi-v7a' }
-        externalNativeBuild { cmake { cppFlags '-std=c++17 -O3'; targets 'vox_jni', 'voxnexus-mt'
-                arguments '-DANDROID_STL=c++_shared', '-DGGML_NATIVE=OFF', '-DGGML_OPENMP=OFF', '-DGGML_LLAMAFILE=OFF', '-DLLAMA_OPENSSL=OFF', '-DBUILD_SHARED_LIBS=ON', '-DLLAMA_BUILD_SERVER=OFF', '-DLLAMA_BUILD_EXAMPLES=OFF', '-DLLAMA_BUILD_TESTS=OFF' } }
+        externalNativeBuild {
+            cmake {
+                cppFlags '-std=c++17 -O3'
+                targets 'vox_jni'
+                arguments '-DANDROID_STL=c++_shared',
+                    '-DGGML_NATIVE=OFF',
+                    '-DGGML_OPENMP=OFF',
+                    '-DGGML_LLAMAFILE=OFF',
+                    '-DGGML_CPU_ARM_ARCH=armv8-a',
+                    '-DLLAMA_OPENSSL=OFF',
+                    '-DLLAMA_BUILD_COMMON=OFF',
+                    '-DLLAMA_BUILD_TOOLS=OFF',
+                    '-DLLAMA_BUILD_TESTS=OFF',
+                    '-DLLAMA_BUILD_EXAMPLES=OFF',
+                    '-DLLAMA_BUILD_SERVER=OFF',
+                    '-DBUILD_SHARED_LIBS=ON'
+            }
+        }
     }
     externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
-    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
     packaging { jniLibs { useLegacyPackaging true } }
 }

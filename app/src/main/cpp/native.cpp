@@ -5,6 +5,7 @@
 
 static voxnexus_mt_context* g_ctx = nullptr;
 static std::mutex g_mutex;
+
 static std::string jstr(JNIEnv* env, jstring s) {
     if (!s) return {};
     const char* p = env->GetStringUTFChars(s, nullptr);
@@ -12,6 +13,7 @@ static std::string jstr(JNIEnv* env, jstring s) {
     if (p) env->ReleaseStringUTFChars(s, p);
     return out;
 }
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_womomo8_voxtranslator_MainActivity_nativeLoad(JNIEnv* env, jclass, jstring path) {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -25,6 +27,7 @@ Java_com_womomo8_voxtranslator_MainActivity_nativeLoad(JNIEnv* env, jclass, jstr
     if (status != VOXNEXUS_MT_OK) return env->NewStringUTF(voxnexus_mt_last_error());
     return env->NewStringUTF("OK");
 }
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_womomo8_voxtranslator_MainActivity_nativeTranslate(JNIEnv* env, jclass, jstring input) {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -35,11 +38,16 @@ Java_com_womomo8_voxtranslator_MainActivity_nativeTranslate(JNIEnv* env, jclass,
     std::string out;
     if (status == VOXNEXUS_MT_OK && result.text) {
         out = result.text;
-        out += "\n\n耗时：" + std::to_string((int)result.t_total_ms) + " ms；输入token：" + std::to_string(result.n_input_tokens) + "；输出token：" + std::to_string(result.n_output_tokens);
-    } else out = std::string("翻译失败：") + voxnexus_mt_last_error();
+        out += "\n\n耗时：" + std::to_string((int)result.t_total_ms) +
+               " ms；输入token：" + std::to_string(result.n_input_tokens) +
+               "；输出token：" + std::to_string(result.n_output_tokens);
+    } else {
+        out = std::string("翻译失败：") + voxnexus_mt_last_error();
+    }
     voxnexus_mt_result_free(&result);
     return env->NewStringUTF(out.c_str());
 }
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_womomo8_voxtranslator_MainActivity_nativeClose(JNIEnv*, jclass) {
     std::lock_guard<std::mutex> lock(g_mutex);
