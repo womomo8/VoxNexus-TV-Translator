@@ -19,7 +19,7 @@ android {
                     '-DGGML_NATIVE=OFF',
                     '-DGGML_OPENMP=OFF',
                     '-DGGML_LLAMAFILE=OFF',
-                    '-DGGML_CPU_ARM_ARCH=armv8-a',
+                    '-DGGML_CPU_ARM_ARCH=armv7-a',
                     '-DLLAMA_OPENSSL=OFF',
                     '-DLLAMA_BUILD_COMMON=OFF',
                     '-DLLAMA_BUILD_TOOLS=OFF',
