@@ -533,9 +533,13 @@ public class MainActivity extends Activity {
         boolean newModelInstalled = false;
         boolean engineClosed = false;
 
-        runOnUiThread(() ->
-            status.setText("正在复制模型，请耐心等待……")
-        );
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+
+            status.setText("正在复制模型，请耐心等待……");
+        });
 
         try {
             if (backup.exists()) {
