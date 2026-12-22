@@ -840,16 +840,13 @@ public class MainActivity extends Activity {
                     target.getAbsolutePath()
                 );
 
-                if (!"OK".equals(result)) {
+                 if (!"OK".equals(result)) {
                     nativeClose();
-                    target.delete();
 
-                    if (oldModelBackedUp) {
-                        backup.renameTo(target);
-                        String oldResult = nativeLoad(
-                            target.getAbsolutePath()
+                    if (target.exists() && !target.delete()) {
+                        throw new IOException(
+                            "新模型加载失败，而且无法删除新模型文件。"
                         );
-                        modelLoaded = "OK".equals(oldResult);
                     }
 
                     throw new IOException(
