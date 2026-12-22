@@ -955,7 +955,10 @@ public class MainActivity extends Activity {
                     e.getMessage() +
                     (recoveryMessage.isEmpty()
                         ? ""
-                        : "\n" + recoveryMessage);
+                        : "\n" + recoveryMessage) +
+                    (tempCleanupFailed
+                        ? "\n临时下载文件清理失败，请检查存储空间。"
+                        : "");
 
                 runOnUiThread(() -> {
                     status.setText(
