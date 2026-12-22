@@ -840,7 +840,7 @@ public class MainActivity extends Activity {
                     target.getAbsolutePath()
                 );
 
-                 if (!"OK".equals(result)) {
+                if (!"OK".equals(result)) {
                     nativeClose();
 
                     if (target.exists() && !target.delete()) {
