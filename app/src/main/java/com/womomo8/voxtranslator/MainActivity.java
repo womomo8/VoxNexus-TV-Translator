@@ -1026,9 +1026,14 @@ public class MainActivity extends Activity {
     }
     
     private void showError(String message) {
-        runOnUiThread(() ->
-            status.setText(message)
-        );
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+
+            status.setText(message);
+        });
+    }
     }
 
     // Called by JNI on the native translation worker thread.
