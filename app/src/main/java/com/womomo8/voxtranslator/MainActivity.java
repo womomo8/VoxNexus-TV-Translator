@@ -816,8 +816,18 @@ public class MainActivity extends Activity {
                     );
                 }
 
-                if (backup.exists() && !backup.delete()) {
-                    throw new IOException("无法清理旧备份文件。");
+                if (backup.exists()) {
+                    if (!modelLoaded) {
+                        throw new IOException(
+                            "发现上次遗留的模型备份。为避免丢失旧模型，已停止更新。"
+                        );
+                    }
+
+                    if (!backup.delete()) {
+                        throw new IOException(
+                            "无法清理旧备份文件，已停止更新。"
+                        );
+                    }
                 }
 
                 if (modelLoaded) {
