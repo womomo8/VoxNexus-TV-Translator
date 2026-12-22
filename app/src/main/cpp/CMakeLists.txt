@@ -13,12 +13,12 @@ if(NOT EXISTS "${ENGINE_DIR}/tools/voxnexus-mt/voxnexus-mt.h")
     )
 endif()
 
-# This test build must use Release for the complete native engine,
-# not only for the JNI wrapper.
-if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+# Android Gradle Plugin uses RelWithDebInfo for Release native builds.
+# RelWithDebInfo is optimized (-O2) and keeps debug symbols.
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Release" AND
+   NOT CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
     message(FATAL_ERROR
-        "VoxNexus ARM32 must be built with CMAKE_BUILD_TYPE=Release. "
-        "Use the assembleRelease workflow."
+        "VoxNexus ARM32 requires an optimized Release build."
     )
 endif()
 
