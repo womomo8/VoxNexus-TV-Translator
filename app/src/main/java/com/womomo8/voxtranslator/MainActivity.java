@@ -590,9 +590,13 @@ public class MainActivity extends Activity {
                 }
             }
 
-            runOnUiThread(() ->
-                status.setText("文件检查通过，正在安全切换模型……")
-            );
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+
+                status.setText("文件检查通过，正在安全切换模型……");
+            });
 
             if (modelLoaded) {
                 nativeClose();
