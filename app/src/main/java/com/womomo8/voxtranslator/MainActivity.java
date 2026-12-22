@@ -17,6 +17,9 @@ import android.view.inputmethod.InputMethodManager;
 import android.app.AlertDialog;
 
 import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
