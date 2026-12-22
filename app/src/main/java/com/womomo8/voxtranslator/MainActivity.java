@@ -1260,10 +1260,13 @@ public void onBackPressed() {
     worker.execute(() -> {
         nativeClose();
 
-        runOnUiThread(() -> {
-            modelLoaded = false;
-            finish();
-        });
+runOnUiThread(() -> {
+    modelLoaded = false;
+    finish();
+    android.os.Process.killProcess(
+        android.os.Process.myPid()
+    );
+});
     });
 }
     
