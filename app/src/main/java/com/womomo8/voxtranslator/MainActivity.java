@@ -699,6 +699,10 @@ public class MainActivity extends Activity {
                     : "");
 
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+
                 status.setText("导入失败：" + message);
                 translate.setEnabled(loaded);
             });
