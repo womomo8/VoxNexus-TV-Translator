@@ -1169,6 +1169,10 @@ public class MainActivity extends Activity {
             mainHandler.removeCallbacks(waitingTask);
 
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+
                 if (translationId != currentId) {
                     return;
                 }
@@ -1178,10 +1182,6 @@ public class MainActivity extends Activity {
                 cancelTranslate.setEnabled(false);
 
                 translate.setEnabled(modelLoaded);
-
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
 
                 output.setText(
                     finalResult +
