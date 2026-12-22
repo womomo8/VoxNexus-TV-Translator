@@ -519,55 +519,175 @@ public class MainActivity extends Activity {
             "VoxNexus-MT-0.6B-Q4_0.gguf"
         );
 
-        runOnUiThread(() ->
-            status.setText(
-                "正在复制模型，请耐心等待……"
-            )
+        File temp = new File(
+            getFilesDir(),
+            "VoxNexus-MT-0.6B-Q4_0.gguf.importing"
         );
 
-        try (
-            InputStream source = in;
-            OutputStream out = new FileOutputStream(dest)
-        ) {
-            byte[] buffer = new byte[1024 * 1024];
+        File backup = new File(
+            getFilesDir(),
+            "VoxNexus-MT-0.6B-Q4_0.gguf.import.backup"
+        );
 
-            int n;
+        boolean oldModelBackedUp = false;
+        boolean newModelInstalled = false;
+        boolean engineClosed = false;
 
-            while ((n = source.read(buffer)) != -1) {
-                out.write(buffer, 0, n);
+        runOnUiThread(() ->
+            status.setText("正在复制模型，请耐心等待……")
+        );
+
+        try {
+            if (backup.exists()) {
+                throw new IOException(
+                    "发现上次导入留下的备份文件，为避免覆盖，请先检查备份。"
+                );
             }
 
-            out.flush();
-        }
+            if (temp.exists() && !temp.delete()) {
+                throw new IOException("无法清理上次未完成的临时文件。");
+            }
 
-        if (dest.length() < 1024 * 1024) {
-            throw new IOException(
-                "模型文件太小，可能没有完整复制。"
+            try (
+                InputStream source = in;
+                OutputStream out = new FileOutputStream(temp)
+            ) {
+                byte[] buffer = new byte[1024 * 1024];
+                int n;
+
+                while ((n = source.read(buffer)) != -1) {
+                    out.write(buffer, 0, n);
+                }
+
+                out.flush();
+            }
+
+            if (temp.length() < 1024 * 1024) {
+                throw new IOException(
+                    "模型文件太小，可能没有完整复制。"
+                );
+            }
+
+            byte[] magic = new byte[4];
+
+            try (InputStream check = new FileInputStream(temp)) {
+                if (check.read(magic) != 4 ||
+                    magic[0] != 'G' ||
+                    magic[1] != 'G' ||
+                    magic[2] != 'U' ||
+                    magic[3] != 'F') {
+
+                    throw new IOException(
+                        "文件格式不正确，不是有效的 GGUF 模型文件。"
+                    );
+                }
+            }
+
+            runOnUiThread(() ->
+                status.setText("文件检查通过，正在安全切换模型……")
             );
+
+            if (modelLoaded) {
+                nativeClose();
+                modelLoaded = false;
+                engineClosed = true;
+            }
+
+            if (dest.exists()) {
+                if (!dest.renameTo(backup)) {
+                    throw new IOException("无法备份原模型，已取消导入。");
+                }
+
+                oldModelBackedUp = true;
+            }
+
+            if (!temp.renameTo(dest)) {
+                throw new IOException("无法将新模型保存到正式位置。");
+            }
+
+            newModelInstalled = true;
+
+            String result = nativeLoad(dest.getAbsolutePath());
+
+            if (!"OK".equals(result)) {
+                throw new IOException("新模型加载失败：" + result);
+            }
+
+            modelLoaded = true;
+
+            if (backup.exists()) {
+                backup.delete();
+            }
+
+            runOnUiThread(() -> {
+                status.setText("模型已安全导入并加载，可以开始翻译。");
+                translate.setEnabled(true);
+            });
+
+        } catch (Exception e) {
+            String recoveryMessage = "";
+
+            try {
+                if (newModelInstalled) {
+                    nativeClose();
+
+                    if (dest.exists() && !dest.delete()) {
+                        throw new IOException("无法删除加载失败的新模型文件。");
+                    }
+                }
+
+                if (oldModelBackedUp) {
+                    if (!backup.renameTo(dest)) {
+                        throw new IOException("原模型备份恢复失败，备份文件仍保留。");
+                    }
+
+                    String oldResult = nativeLoad(dest.getAbsolutePath());
+                    modelLoaded = "OK".equals(oldResult);
+
+                    if (!modelLoaded) {
+                        throw new IOException(
+                            "原模型文件已恢复，但重新加载失败：" + oldResult
+                        );
+                    }
+
+                    recoveryMessage = "原模型已恢复，可以继续使用。";
+
+                } else if (engineClosed && dest.exists()) {
+                    String oldResult = nativeLoad(dest.getAbsolutePath());
+                    modelLoaded = "OK".equals(oldResult);
+
+                    recoveryMessage = modelLoaded
+                        ? "原模型已重新加载。"
+                        : "原模型仍在，但重新加载失败：" + oldResult;
+                }
+
+            } catch (Exception recoveryError) {
+                modelLoaded = false;
+                recoveryMessage =
+                    "恢复过程出现问题：" + recoveryError.getMessage();
+            }
+
+            final boolean loaded = modelLoaded;
+            final String message =
+                e.getMessage() +
+                (recoveryMessage.isEmpty()
+                    ? ""
+                    : "\n" + recoveryMessage);
+
+            runOnUiThread(() -> {
+                status.setText("导入失败：" + message);
+                translate.setEnabled(loaded);
+            });
+
+            throw new IOException(message, e);
+
+        } finally {
+            if (temp.exists()) {
+                temp.delete();
+            }
         }
-
-        runOnUiThread(() ->
-            status.setText(
-                "模型文件已复制，正在加载引擎……"
-            )
-        );
-
-        String result = nativeLoad(
-            dest.getAbsolutePath()
-        );
-
-        runOnUiThread(() -> {
-            modelLoaded = "OK".equals(result);
-
-            status.setText(
-                modelLoaded
-                    ? "模型已加载，可以开始翻译。"
-                    : "模型加载失败：" + result
-            );
-
-            translate.setEnabled(modelLoaded);
-        });
     }
+
 
     private void downloadModelFromRelease() {
         if (translationRunning) {
