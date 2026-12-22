@@ -630,6 +630,10 @@ public class MainActivity extends Activity {
                 backup.exists() && !backup.delete();
 
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+
                 status.setText(
                     backupCleanupFailed
                         ? "模型已导入并加载成功，但旧备份文件清理失败。"
