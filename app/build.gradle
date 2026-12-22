@@ -1,25 +1,35 @@
-plugins { id 'com.android.application' }
+
+plugins {
+    id 'com.android.application'
+}
 
 android {
     namespace 'com.womomo8.voxtranslator'
     compileSdk 35
-    ndkVersion '27.2.12479018'
+    ndkVersion '29.0.14206865'
+
     defaultConfig {
         applicationId 'com.womomo8.voxtranslator'
         minSdk 28
         targetSdk 28
         versionCode 1
-        versionName '0.1-test'
-        ndk { abiFilters 'armeabi-v7a' }
+        versionName '0.2-diagnostic'
+
+        ndk {
+            abiFilters 'armeabi-v7a'
+        }
+
         externalNativeBuild {
             cmake {
-                cppFlags '-std=c++17 -O3'
+                cppFlags '-std=c++17'
                 targets 'vox_jni'
+
                 arguments '-DANDROID_STL=c++_shared',
                     '-DGGML_NATIVE=OFF',
                     '-DGGML_OPENMP=OFF',
                     '-DGGML_LLAMAFILE=OFF',
-                    '-DGGML_CPU_ARM_ARCH=armv7-a',
+                    '-DGGML_BACKEND_DL=OFF',
+                    '-DGGML_CPU_ALL_VARIANTS=OFF',
                     '-DLLAMA_OPENSSL=OFF',
                     '-DLLAMA_BUILD_COMMON=OFF',
                     '-DLLAMA_BUILD_TOOLS=OFF',
@@ -30,10 +40,30 @@ android {
             }
         }
     }
-    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    packaging { jniLibs { useLegacyPackaging true } }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
 }
