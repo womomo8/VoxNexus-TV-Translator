@@ -1,4 +1,3 @@
-
 package com.womomo8.voxtranslator;
 
 import android.app.Activity;
@@ -21,17 +20,25 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
+
     static {
         System.loadLibrary("vox_jni");
     }
 
     private static native String nativeLoad(String path);
-    private static native String nativeTranslate(String text, MainActivity callbackTarget);
+
+    private static native String nativeTranslate(
+        String text,
+        MainActivity callbackTarget
+    );
+
     private static native void nativeCancel();
+
     private static native void nativeClose();
 
     private static final int PICK_MODEL = 7;
     private static final int REQUEST_STORAGE = 8;
+
     private static final long TRANSLATION_TIMEOUT = 180000;
 
     private final ExecutorService worker =
@@ -40,15 +47,26 @@ public class MainActivity extends Activity {
     private final Handler mainHandler =
         new Handler(Looper.getMainLooper());
 
-    private TextView status, output;
+    private TextView status;
+    private TextView output;
+
     private EditText input;
-    private Button translate, cancelTranslate;
+
+    private Button translate;
+    private Button cancelTranslate;
+
     private ScrollView outputScroll;
 
     private volatile boolean translationRunning = false;
     private volatile boolean modelLoaded = false;
+
     private volatile boolean cancelRequested = false;
+
+    // Distinguish the 180-second timeout from a manual cancellation.
+    private volatile boolean timeoutTriggered = false;
+
     private volatile boolean firstProgressReceived = false;
+
     private volatile int translationId = 0;
 
     private volatile long translationStartedAt = 0;
@@ -67,69 +85,105 @@ public class MainActivity extends Activity {
         );
 
         LinearLayout root = new LinearLayout(this);
+
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(28, 18, 28, 18);
         root.setBackgroundColor(0xfff4f1e9);
 
         TextView title = new TextView(this);
+
         title.setText("VoxNexus 英文→简体中文翻译测试");
         title.setTextSize(26);
         title.setTextColor(0xff182b26);
+
         root.addView(title);
 
         status = new TextView(this);
+
         status.setText("尚未加载模型。请选择模型文件。");
         status.setTextSize(17);
+
         root.addView(status);
 
         Button scan = new Button(this);
+
         scan.setText("① 自动扫描 Download 下载目录");
-        scan.setOnClickListener(v -> requestStorageAndScan());
+
+        scan.setOnClickListener(
+            v -> requestStorageAndScan()
+        );
+
         root.addView(scan);
 
         Button pick = new Button(this);
+
         pick.setText("② 浏览内部存储 / U盘选择模型");
+
         pick.setOnClickListener(
             v -> openPicker(Intent.ACTION_OPEN_DOCUMENT)
         );
+
         root.addView(pick);
 
         Button fallback = new Button(this);
+
         fallback.setText("文件选择备用入口");
+
         fallback.setOnClickListener(
             v -> openPicker(Intent.ACTION_GET_CONTENT)
         );
+
         root.addView(fallback);
 
         input = new EditText(this);
+
         input.setTextSize(20);
         input.setMinLines(2);
-        input.setHint("输入英文，例如：Where is the nearest subway station?");
+
+        input.setHint(
+            "输入英文，例如：Where is the nearest subway station?"
+        );
+
         root.addView(input);
 
         Button sample = new Button(this);
+
         sample.setText("填入测试句");
+
         sample.setOnClickListener(v -> input.setText(
             "The government announced a new plan to improve public transport and reduce traffic congestion across the city."
         ));
+
         root.addView(sample);
 
         translate = new Button(this);
+
         translate.setText("③ 翻译");
         translate.setEnabled(false);
-        translate.setOnClickListener(v -> runTranslation());
+
+        translate.setOnClickListener(
+            v -> runTranslation()
+        );
+
         root.addView(translate);
 
         cancelTranslate = new Button(this);
+
         cancelTranslate.setText("取消翻译");
         cancelTranslate.setEnabled(false);
-        cancelTranslate.setOnClickListener(v -> cancelCurrentTranslation());
+
+        cancelTranslate.setOnClickListener(
+            v -> cancelCurrentTranslation()
+        );
+
         root.addView(cancelTranslate);
 
         outputScroll = new ScrollView(this);
+
         outputScroll.setFillViewport(true);
 
         output = new TextView(this);
+
         output.setTextSize(21);
         output.setTextColor(0xff17211e);
         output.setText("中文译文会显示在这里");
@@ -146,11 +200,15 @@ public class MainActivity extends Activity {
         );
 
         TextView note = new TextView(this);
+
         note.setText(
             "离线运行，不需要网络/API Key。" +
-            "测试版仅验证文字翻译速度和质量。单次翻译最长等待180秒。"
+            "测试版仅验证文字翻译速度和质量。" +
+            "单次翻译最长等待180秒。"
         );
+
         note.setTextSize(14);
+
         root.addView(note);
 
         setContentView(root);
@@ -158,13 +216,17 @@ public class MainActivity extends Activity {
 
     private void requestStorageAndScan() {
         if (android.os.Build.VERSION.SDK_INT >= 23 &&
-            checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
+            checkSelfPermission(
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            ) != PackageManager.PERMISSION_GRANTED) {
 
             requestPermissions(
-                new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
+                new String[]{
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                },
                 REQUEST_STORAGE
             );
+
         } else {
             scanDownload();
         }
@@ -172,16 +234,22 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(
-        int requestCode, String[] permissions, int[] results) {
-
+        int requestCode,
+        String[] permissions,
+        int[] results
+    ) {
         super.onRequestPermissionsResult(
-            requestCode, permissions, results
+            requestCode,
+            permissions,
+            results
         );
 
         if (requestCode == REQUEST_STORAGE) {
             if (results.length > 0 &&
                 results[0] == PackageManager.PERMISSION_GRANTED) {
+
                 scanDownload();
+
             } else {
                 status.setText(
                     "未获得存储读取权限。仍可使用文件选择器导入。"
@@ -208,7 +276,8 @@ public class MainActivity extends Activity {
 
         if (files == null || files.length == 0) {
             status.setText(
-                "Download 目录没有找到 GGUF 文件，请检查文件位置或使用 U盘入口。"
+                "Download 目录没有找到 GGUF 文件，" +
+                "请检查文件位置或使用 U盘入口。"
             );
             return;
         }
@@ -227,7 +296,8 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle("发现多个 GGUF 模型")
             .setItems(names, (dialog, which) ->
-                confirmImport(files[which]))
+                confirmImport(files[which])
+            )
             .setNegativeButton("取消", null)
             .show();
     }
@@ -245,8 +315,11 @@ public class MainActivity extends Activity {
                 worker.execute(() -> {
                     try {
                         importAndLoad(new FileInputStream(file));
+
                     } catch (Exception e) {
-                        showError("读取文件失败：" + e.getMessage());
+                        showError(
+                            "读取文件失败：" + e.getMessage()
+                        );
                     }
                 });
             })
@@ -257,39 +330,58 @@ public class MainActivity extends Activity {
     private void openPicker(String action) {
         try {
             Intent intent = new Intent(action);
+
             intent.setType("*/*");
+
             intent.addCategory(Intent.CATEGORY_OPENABLE);
+
             startActivityForResult(intent, PICK_MODEL);
+
         } catch (Exception e) {
-            status.setText("无法打开文件选择器：" + e.getMessage());
+            status.setText(
+                "无法打开文件选择器：" + e.getMessage()
+            );
         }
     }
 
     @Override
     protected void onActivityResult(
-        int requestCode, int resultCode, Intent data) {
-
-        super.onActivityResult(requestCode, resultCode, data);
+        int requestCode,
+        int resultCode,
+        Intent data
+    ) {
+        super.onActivityResult(
+            requestCode,
+            resultCode,
+            data
+        );
 
         if (requestCode == PICK_MODEL &&
-            resultCode == RESULT_OK && data != null) {
+            resultCode == RESULT_OK &&
+            data != null) {
 
             Uri uri = data.getData();
 
             if (uri == null) {
-                status.setText("没有取得文件地址，请重新选择。");
+                status.setText(
+                    "没有取得文件地址，请重新选择。"
+                );
                 return;
             }
 
             try {
                 getContentResolver().takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
                 );
+
             } catch (Exception ignored) {
-                // 部分文件选择器不提供持久授权。
+                // Some file pickers do not provide persistent permission.
             }
 
-            status.setText("正在读取模型文件，请稍候……");
+            status.setText(
+                "正在读取模型文件，请稍候……"
+            );
 
             worker.execute(() -> {
                 try {
@@ -297,13 +389,17 @@ public class MainActivity extends Activity {
                         getContentResolver().openInputStream(uri);
 
                     if (in == null) {
-                        throw new IOException("无法打开所选文件");
+                        throw new IOException(
+                            "无法打开所选文件"
+                        );
                     }
 
                     importAndLoad(in);
 
                 } catch (Exception e) {
-                    showError("导入失败：" + e.getMessage());
+                    showError(
+                        "导入失败：" + e.getMessage()
+                    );
                 }
             });
         }
@@ -311,17 +407,22 @@ public class MainActivity extends Activity {
 
     private void importAndLoad(InputStream in) throws Exception {
         File dest = new File(
-            getFilesDir(), "VoxNexus-MT-0.6B-Q4_0.gguf"
+            getFilesDir(),
+            "VoxNexus-MT-0.6B-Q4_0.gguf"
         );
 
         runOnUiThread(() ->
-            status.setText("正在复制模型，请耐心等待……")
+            status.setText(
+                "正在复制模型，请耐心等待……"
+            )
         );
 
-        try (InputStream source = in;
-             OutputStream out = new FileOutputStream(dest)) {
-
+        try (
+            InputStream source = in;
+            OutputStream out = new FileOutputStream(dest)
+        ) {
             byte[] buffer = new byte[1024 * 1024];
+
             int n;
 
             while ((n = source.read(buffer)) != -1) {
@@ -338,10 +439,14 @@ public class MainActivity extends Activity {
         }
 
         runOnUiThread(() ->
-            status.setText("模型文件已复制，正在加载引擎……")
+            status.setText(
+                "模型文件已复制，正在加载引擎……"
+            )
         );
 
-        String result = nativeLoad(dest.getAbsolutePath());
+        String result = nativeLoad(
+            dest.getAbsolutePath()
+        );
 
         runOnUiThread(() -> {
             modelLoaded = "OK".equals(result);
@@ -357,60 +462,98 @@ public class MainActivity extends Activity {
     }
 
     private void showError(String message) {
-        runOnUiThread(() -> status.setText(message));
+        runOnUiThread(() ->
+            status.setText(message)
+        );
     }
 
+    // Called by JNI on the native translation worker thread.
     private void onNativeProgress(String partial) {
         firstProgressReceived = true;
 
         final int callbackId = translationId;
 
         runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            if (!translationRunning) return;
-            if (translationId != callbackId) return;
-            if (cancelRequested) return;
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
 
-            output.setText("正在生成中文译文：\n\n" + partial);
+            if (!translationRunning) {
+                return;
+            }
 
-            status.setText("已经收到中文译文，正在继续生成……");
+            if (translationId != callbackId) {
+                return;
+            }
+
+            if (cancelRequested) {
+                return;
+            }
+
+            output.setText(
+                "正在生成中文译文：\n\n" + partial
+            );
+
+            status.setText(
+                "已经收到中文译文，正在继续生成……"
+            );
 
             outputScroll.post(
-                () -> outputScroll.fullScroll(View.FOCUS_DOWN)
+                () -> outputScroll.fullScroll(
+                    View.FOCUS_DOWN
+                )
             );
         });
     }
 
     private void cancelCurrentTranslation() {
-        if (!translationRunning) return;
+        if (!translationRunning) {
+            return;
+        }
 
         cancelRequested = true;
+
         cancelTranslate.setEnabled(false);
-        status.setText("正在请求引擎停止翻译……");
+
+        status.setText(
+            "正在请求引擎停止翻译……"
+        );
 
         nativeCancel();
     }
 
     private void runTranslation() {
-        if (translationRunning || !modelLoaded) return;
+        if (translationRunning || !modelLoaded) {
+            return;
+        }
 
         String text = input.getText().toString().trim();
 
-        if (text.isEmpty()) return;
+        if (text.isEmpty()) {
+            return;
+        }
 
         translationRunning = true;
+
         cancelRequested = false;
+        timeoutTriggered = false;
         firstProgressReceived = false;
 
         final int currentId = ++translationId;
 
-        translationStartedAt = SystemClock.elapsedRealtime();
+        translationStartedAt =
+            SystemClock.elapsedRealtime();
 
         translate.setEnabled(false);
         cancelTranslate.setEnabled(true);
 
-        output.setText("正在等待模型输出第一个中文译文……");
-        status.setText("正在处理英文，请等待……");
+        output.setText(
+            "正在等待模型输出第一个中文译文……"
+        );
+
+        status.setText(
+            "正在处理英文，请等待……"
+        );
 
         waitingTask = new Runnable() {
             @Override
@@ -419,29 +562,40 @@ public class MainActivity extends Activity {
                     translationId != currentId ||
                     firstProgressReceived ||
                     cancelRequested) {
+
                     return;
                 }
 
                 long seconds =
-                    (SystemClock.elapsedRealtime() -
-                     translationStartedAt) / 1000;
+                    (
+                        SystemClock.elapsedRealtime() -
+                        translationStartedAt
+                    ) / 1000;
 
                 status.setText(
                     "正在等待第一个中文译文……已等待 " +
                     seconds + " 秒"
                 );
 
-                mainHandler.postDelayed(this, 1000);
+                mainHandler.postDelayed(
+                    this,
+                    1000
+                );
             }
         };
 
-        mainHandler.postDelayed(waitingTask, 1000);
+        mainHandler.postDelayed(
+            waitingTask,
+            1000
+        );
 
         timeoutTask = () -> {
             if (translationRunning &&
                 translationId == currentId) {
 
+                timeoutTriggered = true;
                 cancelRequested = true;
+
                 cancelTranslate.setEnabled(false);
 
                 status.setText(
@@ -453,17 +607,24 @@ public class MainActivity extends Activity {
         };
 
         mainHandler.postDelayed(
-            timeoutTask, TRANSLATION_TIMEOUT
+            timeoutTask,
+            TRANSLATION_TIMEOUT
         );
 
         worker.execute(() -> {
             long start = SystemClock.elapsedRealtime();
+
             String result;
 
             try {
-                result = nativeTranslate(text, this);
+                result = nativeTranslate(
+                    text,
+                    this
+                );
+
             } catch (Exception e) {
-                result = "翻译程序异常：" + e.getMessage();
+                result =
+                    "翻译程序异常：" + e.getMessage();
             }
 
             long elapsed =
@@ -476,28 +637,49 @@ public class MainActivity extends Activity {
             mainHandler.removeCallbacks(waitingTask);
 
             runOnUiThread(() -> {
-                if (translationId != currentId) return;
+                if (translationId != currentId) {
+                    return;
+                }
 
                 translationRunning = false;
+
                 cancelTranslate.setEnabled(false);
+
                 translate.setEnabled(modelLoaded);
 
-                if (isFinishing() || isDestroyed()) return;
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
 
                 output.setText(
                     finalResult +
-                    "\n\n界面总耗时：" + finalElapsed + " ms"
+                    "\n\n界面总耗时：" +
+                    finalElapsed +
+                    " ms"
                 );
 
                 outputScroll.post(
-                    () -> outputScroll.fullScroll(View.FOCUS_DOWN)
+                    () -> outputScroll.fullScroll(
+                        View.FOCUS_DOWN
+                    )
                 );
 
-                status.setText(
-                    cancelRequested
-                        ? "翻译已停止。"
-                        : "本次翻译已结束。"
-                );
+                if (timeoutTriggered) {
+                    status.setText(
+                        "已达到180秒保护上限。" +
+                        "诊断信息已显示在下方。"
+                    );
+
+                } else if (cancelRequested) {
+                    status.setText(
+                        "翻译已手动停止。"
+                    );
+
+                } else {
+                    status.setText(
+                        "本次翻译已结束。"
+                    );
+                }
             });
         });
     }
@@ -510,7 +692,10 @@ public class MainActivity extends Activity {
             nativeCancel();
         }
 
-        worker.execute(MainActivity::nativeClose);
+        worker.execute(
+            MainActivity::nativeClose
+        );
+
         worker.shutdown();
 
         super.onDestroy();
