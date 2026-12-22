@@ -8,15 +8,14 @@ android {
     compileSdk 35
     ndkVersion '29.0.14206865'
 
+    lint {
+        disable 'ExpiredTargetSdkVersion'
+    }
+
     defaultConfig {
         applicationId 'com.womomo8.voxtranslator'
         minSdk 28
         targetSdk 28
-
-        lint {
-            disable 'ExpiredTargetSdkVersion'
-        }
-
         versionCode 1
         versionName '0.2-diagnostic'
 
