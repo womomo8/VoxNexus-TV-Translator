@@ -696,6 +696,12 @@ public class MainActivity extends Activity {
             });
 
             throw new IOException(message, e);
+                } finally {
+            try {
+                in.close();
+            } catch (IOException ignored) {
+                // 输入流关闭失败，不覆盖原来的导入结果。
+            }
         }
     }
 
