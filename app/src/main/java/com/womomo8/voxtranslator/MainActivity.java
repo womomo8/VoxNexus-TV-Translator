@@ -211,7 +211,8 @@ public class MainActivity extends Activity {
 
         cancelTranslate.setText("取消翻译");
         cancelTranslate.setEnabled(false);
-
+        cancelTranslate.setVisibility(View.GONE);
+        
         cancelTranslate.setOnClickListener(
             v -> cancelCurrentTranslation()
         );
