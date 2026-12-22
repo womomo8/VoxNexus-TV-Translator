@@ -628,6 +628,9 @@ public class MainActivity extends Activity {
             });
 
         } catch (Exception e) {
+            boolean tempCleanupFailed =
+                temp.exists() && !temp.delete();
+
             String recoveryMessage = "";
 
             try {
@@ -675,7 +678,10 @@ public class MainActivity extends Activity {
                 e.getMessage() +
                 (recoveryMessage.isEmpty()
                     ? ""
-                    : "\n" + recoveryMessage);
+                    : "\n" + recoveryMessage) +
+                (tempCleanupFailed
+                    ? "\n临时导入文件清理失败，请检查存储空间。"
+                    : "");
 
             runOnUiThread(() -> {
                 status.setText("导入失败：" + message);
@@ -683,14 +689,8 @@ public class MainActivity extends Activity {
             });
 
             throw new IOException(message, e);
-
-        } finally {
-            if (temp.exists()) {
-                temp.delete();
-            }
         }
     }
-
 
     private void downloadModelFromRelease() {
         if (translationRunning) {
