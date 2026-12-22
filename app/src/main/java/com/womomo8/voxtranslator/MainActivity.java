@@ -1,3 +1,4 @@
+
 package com.womomo8.voxtranslator;
 
 import android.app.Activity;
@@ -6,6 +7,7 @@ import android.os.Environment;
 import android.Manifest;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -24,7 +26,7 @@ public class MainActivity extends Activity {
     }
 
     private static native String nativeLoad(String path);
-    private static native String nativeTranslate(String text);
+    private static native String nativeTranslate(String text, MainActivity callbackTarget);
     private static native void nativeCancel();
     private static native void nativeClose();
 
@@ -41,13 +43,18 @@ public class MainActivity extends Activity {
     private TextView status, output;
     private EditText input;
     private Button translate, cancelTranslate;
+    private ScrollView outputScroll;
 
     private volatile boolean translationRunning = false;
     private volatile boolean modelLoaded = false;
     private volatile boolean cancelRequested = false;
+    private volatile boolean firstProgressReceived = false;
+    private volatile int translationId = 0;
 
-    private int translationId = 0;
+    private volatile long translationStartedAt = 0;
+
     private Runnable timeoutTask;
+    private Runnable waitingTask;
 
     @Override
     public void onCreate(Bundle state) {
@@ -119,12 +126,24 @@ public class MainActivity extends Activity {
         cancelTranslate.setOnClickListener(v -> cancelCurrentTranslation());
         root.addView(cancelTranslate);
 
+        outputScroll = new ScrollView(this);
+        outputScroll.setFillViewport(true);
+
         output = new TextView(this);
         output.setTextSize(21);
         output.setTextColor(0xff17211e);
         output.setText("中文译文会显示在这里");
         output.setPadding(0, 18, 0, 0);
-        root.addView(output, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        outputScroll.addView(
+            output,
+            new ScrollView.LayoutParams(-1, -2)
+        );
+
+        root.addView(
+            outputScroll,
+            new LinearLayout.LayoutParams(-1, 0, 1)
+        );
 
         TextView note = new TextView(this);
         note.setText(
@@ -341,6 +360,27 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> status.setText(message));
     }
 
+    private void onNativeProgress(String partial) {
+        firstProgressReceived = true;
+
+        final int callbackId = translationId;
+
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!translationRunning) return;
+            if (translationId != callbackId) return;
+            if (cancelRequested) return;
+
+            output.setText("正在生成中文译文：\n\n" + partial);
+
+            status.setText("已经收到中文译文，正在继续生成……");
+
+            outputScroll.post(
+                () -> outputScroll.fullScroll(View.FOCUS_DOWN)
+            );
+        });
+    }
+
     private void cancelCurrentTranslation() {
         if (!translationRunning) return;
 
@@ -348,7 +388,6 @@ public class MainActivity extends Activity {
         cancelTranslate.setEnabled(false);
         status.setText("正在请求引擎停止翻译……");
 
-        // 这里调用真正的原生引擎取消接口。
         nativeCancel();
     }
 
@@ -361,13 +400,42 @@ public class MainActivity extends Activity {
 
         translationRunning = true;
         cancelRequested = false;
+        firstProgressReceived = false;
 
         final int currentId = ++translationId;
 
+        translationStartedAt = SystemClock.elapsedRealtime();
+
         translate.setEnabled(false);
         cancelTranslate.setEnabled(true);
-        output.setText("正在翻译……");
-        status.setText("翻译进行中，最长等待180秒。");
+
+        output.setText("正在等待模型输出第一个中文译文……");
+        status.setText("正在处理英文，请等待……");
+
+        waitingTask = new Runnable() {
+            @Override
+            public void run() {
+                if (!translationRunning ||
+                    translationId != currentId ||
+                    firstProgressReceived ||
+                    cancelRequested) {
+                    return;
+                }
+
+                long seconds =
+                    (SystemClock.elapsedRealtime() -
+                     translationStartedAt) / 1000;
+
+                status.setText(
+                    "正在等待第一个中文译文……已等待 " +
+                    seconds + " 秒"
+                );
+
+                mainHandler.postDelayed(this, 1000);
+            }
+        };
+
+        mainHandler.postDelayed(waitingTask, 1000);
 
         timeoutTask = () -> {
             if (translationRunning &&
@@ -375,8 +443,9 @@ public class MainActivity extends Activity {
 
                 cancelRequested = true;
                 cancelTranslate.setEnabled(false);
+
                 status.setText(
-                    "翻译超过180秒，正在自动请求引擎停止……"
+                    "翻译超过180秒，正在请求引擎停止……"
                 );
 
                 nativeCancel();
@@ -388,22 +457,27 @@ public class MainActivity extends Activity {
         );
 
         worker.execute(() -> {
-            long start = System.currentTimeMillis();
+            long start = SystemClock.elapsedRealtime();
             String result;
 
             try {
-                result = nativeTranslate(text);
+                result = nativeTranslate(text, this);
             } catch (Exception e) {
                 result = "翻译程序异常：" + e.getMessage();
             }
 
-            long elapsed = System.currentTimeMillis() - start;
+            long elapsed =
+                SystemClock.elapsedRealtime() - start;
+
             final String finalResult = result;
             final long finalElapsed = elapsed;
 
             mainHandler.removeCallbacks(timeoutTask);
+            mainHandler.removeCallbacks(waitingTask);
 
             runOnUiThread(() -> {
+                if (translationId != currentId) return;
+
                 translationRunning = false;
                 cancelTranslate.setEnabled(false);
                 translate.setEnabled(modelLoaded);
@@ -415,9 +489,13 @@ public class MainActivity extends Activity {
                     "\n\n界面总耗时：" + finalElapsed + " ms"
                 );
 
+                outputScroll.post(
+                    () -> outputScroll.fullScroll(View.FOCUS_DOWN)
+                );
+
                 status.setText(
                     cancelRequested
-                        ? "翻译已停止。可以检查结果或重新测试。"
+                        ? "翻译已停止。"
                         : "本次翻译已结束。"
                 );
             });
@@ -429,11 +507,9 @@ public class MainActivity extends Activity {
         mainHandler.removeCallbacksAndMessages(null);
 
         if (translationRunning) {
-            // 先通知正在执行的原生翻译停止。
             nativeCancel();
         }
 
-        // 单线程队列会等当前翻译退出后再释放模型。
         worker.execute(MainActivity::nativeClose);
         worker.shutdown();
 
