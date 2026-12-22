@@ -898,6 +898,10 @@ public class MainActivity extends Activity {
                     backup.exists() && !backup.delete();
 
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+
                     status.setText(
                         backupCleanupFailed
                             ? "模型下载、校验和加载成功，但旧备份文件清理失败。"
