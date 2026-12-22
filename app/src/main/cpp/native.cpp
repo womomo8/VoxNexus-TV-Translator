@@ -239,8 +239,27 @@ Java_com_womomo8_voxtranslator_MainActivity_nativeTranslate(
 
     std::string out;
 
-    if (status == VOXNEXUS_MT_OK && result.text) {
-        out = result.text;
+if (status == VOXNEXUS_MT_OK && result.text) {
+    out = result.text;
+
+    out += "\n\n========== 译文内容诊断 ==========";
+
+    out += "\n最终译文 UTF-8 字节数：";
+    out += std::to_string(out.size());
+
+    out += "\n最终译文字符数：";
+    out += std::to_string(utf8_character_count(result.text));
+
+    out += "\n最后一次回调字节数：";
+    out += std::to_string(progress.last_partial.size());
+
+    out += "\n最后一次回调字符数：";
+    out += std::to_string(
+        utf8_character_count(progress.last_partial)
+    );
+
+    out += "\n是否达到输出上限：";
+    out += result.truncated ? "是" : "否";
 
         out += "\n\n========== 引擎统计 ==========";
 
