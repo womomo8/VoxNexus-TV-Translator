@@ -861,7 +861,9 @@ public class MainActivity extends Activity {
 
                 runOnUiThread(() -> {
                     status.setText(
-                        "模型下载、校验和加载全部成功，可以开始翻译。"
+                        backupCleanupFailed
+                            ? "模型下载、校验和加载成功，但旧备份文件清理失败。"
+                            : "模型下载、校验和加载全部成功，可以开始翻译。"
                     );
                     translate.setEnabled(true);
                     downloadModel.setEnabled(true);
