@@ -856,9 +856,8 @@ public class MainActivity extends Activity {
 
                 modelLoaded = true;
 
-                if (backup.exists()) {
-                    backup.delete();
-                }
+                boolean backupCleanupFailed =
+                    backup.exists() && !backup.delete();
 
                 runOnUiThread(() -> {
                     status.setText(
