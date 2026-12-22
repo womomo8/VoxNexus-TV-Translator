@@ -624,8 +624,8 @@ public class MainActivity extends Activity {
                 URL url = new URL(MODEL_URL);
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setInstanceFollowRedirects(true);
-                connection.setConnectTimeout(20000);
-                connection.setReadTimeout(30000);
+                connection.setConnectTimeout(60000);
+                connection.setReadTimeout(180000);
                 connection.setRequestProperty(
                     "User-Agent",
                     "VoxNexus-TV-Translator"
