@@ -12,6 +12,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.view.View;
 import android.widget.*;
+import android.text.InputType;
+import android.view.inputmethod.InputMethodManager;
 import android.app.AlertDialog;
 
 import java.io.*;
@@ -139,10 +141,31 @@ public class MainActivity extends Activity {
 
         input.setTextSize(20);
         input.setMinLines(2);
+        input.setInputType(
+            InputType.TYPE_CLASS_TEXT |
+            InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        );
+        input.setFocusable(true);
+        input.setFocusableInTouchMode(true);
+        input.setLongClickable(true);
 
         input.setHint(
             "输入英文，例如：Where is the nearest subway station?"
         );
+
+        input.setOnClickListener(v -> {
+            input.requestFocus();
+
+            InputMethodManager imm =
+                (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+
+            if (imm != null) {
+                imm.showSoftInput(
+                    input,
+                    InputMethodManager.SHOW_IMPLICIT
+                );
+            }
+        });
 
         root.addView(input);
 
