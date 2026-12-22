@@ -917,7 +917,10 @@ public class MainActivity extends Activity {
                         modelLoaded = false;
                         recoveryMessage =
                             "恢复过程出现问题：" +
-                            recoveryError.getMessage();
+                            recoveryError.getMessage() +
+                            (backup.exists()
+                                ? " 原模型备份仍保留，请勿删除。"
+                                : "");
                     }
                 }
 
