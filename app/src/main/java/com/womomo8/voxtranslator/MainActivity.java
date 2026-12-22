@@ -935,8 +935,7 @@ public class MainActivity extends Activity {
                             "原模型重新加载失败：" +
                             recoveryError.getMessage();
                     }
-                }                
-                
+                }                                
                 final boolean loaded = modelLoaded;
                 final String message =
                     e.getMessage() +
