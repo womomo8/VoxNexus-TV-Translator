@@ -3,7 +3,7 @@ package com.womomo8.voxtranslator;
 import android.app.Activity;
 import android.os.Bundle;
 import android.os.Environment;
-import android.os.Manifest;
+import android.Manifest;
 import android.os.Handler;
 import android.os.Looper;
 import android.content.Intent;
