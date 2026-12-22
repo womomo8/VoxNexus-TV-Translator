@@ -557,13 +557,12 @@ public class MainActivity extends Activity {
             }
 
             try (
-                InputStream source = in;
                 OutputStream out = new FileOutputStream(temp)
             ) {
                 byte[] buffer = new byte[1024 * 1024];
                 int n;
 
-                while ((n = source.read(buffer)) != -1) {
+                while ((n = in.read(buffer)) != -1) {
                     out.write(buffer, 0, n);
                 }
 
