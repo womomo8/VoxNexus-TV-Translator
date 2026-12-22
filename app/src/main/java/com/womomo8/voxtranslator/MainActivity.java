@@ -126,8 +126,6 @@ public class MainActivity extends Activity {
 
         Button scan = new Button(this);
 
-        Button scan = new Button(this);
-
         scan.setText("① 自动扫描 Download 下载目录");
 
         scan.setOnClickListener(
