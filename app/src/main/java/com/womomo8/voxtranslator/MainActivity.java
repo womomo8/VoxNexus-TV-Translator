@@ -192,24 +192,8 @@ public class MainActivity extends Activity {
 
         root.addView(input);
 
-        Button sample = new Button(this);
-        sample.setId(View.generateViewId());
-
-        sample.setText("填入测试句");
-
-        sample.setOnClickListener(v -> input.setText(
-            "The government announced a new plan to improve public transport and reduce traffic congestion across the city."
-        ));
-
-        sample.setNextFocusUpId(input.getId());
-
-        root.addView(sample);
-
         translate = new Button(this);
         translate.setId(View.generateViewId());
-
-        sample.setNextFocusDownId(translate.getId());
-        translate.setNextFocusUpId(sample.getId());
 
         translate.setText("③ 翻译");
         translate.setEnabled(false);
