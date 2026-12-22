@@ -1,36 +1,53 @@
-
 package com.womomo8.voxtranslator;
 
 import android.app.Activity;
 import android.os.Bundle;
 import android.os.Environment;
-import android.Manifest;
+import android.os.Manifest;
+import android.os.Handler;
+import android.os.Looper;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.view.View;
 import android.widget.*;
 import android.app.AlertDialog;
+
 import java.io.*;
-import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    static { System.loadLibrary("vox_jni"); }
+    static {
+        System.loadLibrary("vox_jni");
+    }
 
     private static native String nativeLoad(String path);
     private static native String nativeTranslate(String text);
+    private static native void nativeCancel();
     private static native void nativeClose();
 
     private static final int PICK_MODEL = 7;
     private static final int REQUEST_STORAGE = 8;
+    private static final long TRANSLATION_TIMEOUT = 180000;
 
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService worker =
+        Executors.newSingleThreadExecutor();
+
+    private final Handler mainHandler =
+        new Handler(Looper.getMainLooper());
+
     private TextView status, output;
     private EditText input;
-    private Button translate;
+    private Button translate, cancelTranslate;
+
+    private volatile boolean translationRunning = false;
+    private volatile boolean modelLoaded = false;
+    private volatile boolean cancelRequested = false;
+
+    private int translationId = 0;
+    private Runnable timeoutTask;
 
     @Override
     public void onCreate(Bundle state) {
@@ -65,12 +82,16 @@ public class MainActivity extends Activity {
 
         Button pick = new Button(this);
         pick.setText("② 浏览内部存储 / U盘选择模型");
-        pick.setOnClickListener(v -> openPicker(Intent.ACTION_OPEN_DOCUMENT));
+        pick.setOnClickListener(
+            v -> openPicker(Intent.ACTION_OPEN_DOCUMENT)
+        );
         root.addView(pick);
 
         Button fallback = new Button(this);
         fallback.setText("文件选择备用入口");
-        fallback.setOnClickListener(v -> openPicker(Intent.ACTION_GET_CONTENT));
+        fallback.setOnClickListener(
+            v -> openPicker(Intent.ACTION_GET_CONTENT)
+        );
         root.addView(fallback);
 
         input = new EditText(this);
@@ -92,6 +113,12 @@ public class MainActivity extends Activity {
         translate.setOnClickListener(v -> runTranslation());
         root.addView(translate);
 
+        cancelTranslate = new Button(this);
+        cancelTranslate.setText("取消翻译");
+        cancelTranslate.setEnabled(false);
+        cancelTranslate.setOnClickListener(v -> cancelCurrentTranslation());
+        root.addView(cancelTranslate);
+
         output = new TextView(this);
         output.setTextSize(21);
         output.setTextColor(0xff17211e);
@@ -100,7 +127,10 @@ public class MainActivity extends Activity {
         root.addView(output, new LinearLayout.LayoutParams(-1, 0, 1));
 
         TextView note = new TextView(this);
-        note.setText("离线运行，不需要网络/API Key。测试版仅验证文字翻译速度和质量。");
+        note.setText(
+            "离线运行，不需要网络/API Key。" +
+            "测试版仅验证文字翻译速度和质量。单次翻译最长等待180秒。"
+        );
         note.setTextSize(14);
         root.addView(note);
 
@@ -111,6 +141,7 @@ public class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 23 &&
             checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
+
             requestPermissions(
                 new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
                 REQUEST_STORAGE
@@ -123,14 +154,19 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(
         int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results);
+
+        super.onRequestPermissionsResult(
+            requestCode, permissions, results
+        );
 
         if (requestCode == REQUEST_STORAGE) {
             if (results.length > 0 &&
                 results[0] == PackageManager.PERMISSION_GRANTED) {
                 scanDownload();
             } else {
-                status.setText("未获得存储读取权限。仍可使用文件选择器导入。");
+                status.setText(
+                    "未获得存储读取权限。仍可使用文件选择器导入。"
+                );
             }
         }
     }
@@ -141,7 +177,9 @@ public class MainActivity extends Activity {
         );
 
         if (dir == null || !dir.isDirectory()) {
-            status.setText("没有找到 Download 下载目录，请使用文件选择器。");
+            status.setText(
+                "没有找到 Download 下载目录，请使用文件选择器。"
+            );
             return;
         }
 
@@ -150,7 +188,9 @@ public class MainActivity extends Activity {
         );
 
         if (files == null || files.length == 0) {
-            status.setText("Download 目录没有找到 GGUF 文件，请检查文件位置或使用 U盘入口。");
+            status.setText(
+                "Download 目录没有找到 GGUF 文件，请检查文件位置或使用 U盘入口。"
+            );
             return;
         }
 
@@ -160,13 +200,15 @@ public class MainActivity extends Activity {
         }
 
         String[] names = new String[files.length];
+
         for (int i = 0; i < files.length; i++) {
             names[i] = files[i].getName();
         }
 
         new AlertDialog.Builder(this)
             .setTitle("发现多个 GGUF 模型")
-            .setItems(names, (dialog, which) -> confirmImport(files[which]))
+            .setItems(names, (dialog, which) ->
+                confirmImport(files[which]))
             .setNegativeButton("取消", null)
             .show();
     }
@@ -176,8 +218,10 @@ public class MainActivity extends Activity {
 
         new AlertDialog.Builder(this)
             .setTitle("确认导入模型")
-            .setMessage("文件：" + file.getName() +
-                "\n大小：" + size + " MB\n\n是否导入？")
+            .setMessage(
+                "文件：" + file.getName() +
+                "\n大小：" + size + " MB\n\n是否导入？"
+            )
             .setPositiveButton("导入", (dialog, which) -> {
                 worker.execute(() -> {
                     try {
@@ -205,12 +249,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(
         int requestCode, int resultCode, Intent data) {
+
         super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == PICK_MODEL &&
             resultCode == RESULT_OK && data != null) {
 
             Uri uri = data.getData();
+
             if (uri == null) {
                 status.setText("没有取得文件地址，请重新选择。");
                 return;
@@ -221,16 +267,22 @@ public class MainActivity extends Activity {
                     uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
                 );
             } catch (Exception ignored) {
-                // 部分文件选择器不提供持久授权，继续使用当前授权。
+                // 部分文件选择器不提供持久授权。
             }
 
             status.setText("正在读取模型文件，请稍候……");
 
             worker.execute(() -> {
                 try {
-                    InputStream in = getContentResolver().openInputStream(uri);
-                    if (in == null) throw new IOException("无法打开所选文件");
+                    InputStream in =
+                        getContentResolver().openInputStream(uri);
+
+                    if (in == null) {
+                        throw new IOException("无法打开所选文件");
+                    }
+
                     importAndLoad(in);
+
                 } catch (Exception e) {
                     showError("导入失败：" + e.getMessage());
                 }
@@ -243,33 +295,45 @@ public class MainActivity extends Activity {
             getFilesDir(), "VoxNexus-MT-0.6B-Q4_0.gguf"
         );
 
-        runOnUiThread(() -> status.setText("正在复制模型，请耐心等待……"));
+        runOnUiThread(() ->
+            status.setText("正在复制模型，请耐心等待……")
+        );
 
         try (InputStream source = in;
              OutputStream out = new FileOutputStream(dest)) {
+
             byte[] buffer = new byte[1024 * 1024];
             int n;
+
             while ((n = source.read(buffer)) != -1) {
                 out.write(buffer, 0, n);
             }
+
             out.flush();
         }
 
         if (dest.length() < 1024 * 1024) {
-            throw new IOException("模型文件太小，可能没有完整复制。");
+            throw new IOException(
+                "模型文件太小，可能没有完整复制。"
+            );
         }
 
-        runOnUiThread(() -> status.setText("模型文件已复制，正在加载引擎……"));
+        runOnUiThread(() ->
+            status.setText("模型文件已复制，正在加载引擎……")
+        );
 
         String result = nativeLoad(dest.getAbsolutePath());
 
         runOnUiThread(() -> {
+            modelLoaded = "OK".equals(result);
+
             status.setText(
-                "OK".equals(result)
+                modelLoaded
                     ? "模型已加载，可以开始翻译。"
                     : "模型加载失败：" + result
             );
-            translate.setEnabled("OK".equals(result));
+
+            translate.setEnabled(modelLoaded);
         });
     }
 
@@ -277,29 +341,102 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> status.setText(message));
     }
 
+    private void cancelCurrentTranslation() {
+        if (!translationRunning) return;
+
+        cancelRequested = true;
+        cancelTranslate.setEnabled(false);
+        status.setText("正在请求引擎停止翻译……");
+
+        // 这里调用真正的原生引擎取消接口。
+        nativeCancel();
+    }
+
     private void runTranslation() {
+        if (translationRunning || !modelLoaded) return;
+
         String text = input.getText().toString().trim();
+
         if (text.isEmpty()) return;
 
+        translationRunning = true;
+        cancelRequested = false;
+
+        final int currentId = ++translationId;
+
         translate.setEnabled(false);
+        cancelTranslate.setEnabled(true);
         output.setText("正在翻译……");
+        status.setText("翻译进行中，最长等待180秒。");
+
+        timeoutTask = () -> {
+            if (translationRunning &&
+                translationId == currentId) {
+
+                cancelRequested = true;
+                cancelTranslate.setEnabled(false);
+                status.setText(
+                    "翻译超过180秒，正在自动请求引擎停止……"
+                );
+
+                nativeCancel();
+            }
+        };
+
+        mainHandler.postDelayed(
+            timeoutTask, TRANSLATION_TIMEOUT
+        );
 
         worker.execute(() -> {
             long start = System.currentTimeMillis();
-            String result = nativeTranslate(text);
+            String result;
+
+            try {
+                result = nativeTranslate(text);
+            } catch (Exception e) {
+                result = "翻译程序异常：" + e.getMessage();
+            }
+
             long elapsed = System.currentTimeMillis() - start;
+            final String finalResult = result;
+            final long finalElapsed = elapsed;
+
+            mainHandler.removeCallbacks(timeoutTask);
 
             runOnUiThread(() -> {
-                output.setText(result + "\n\n界面总耗时：" + elapsed + " ms");
-                translate.setEnabled(true);
+                translationRunning = false;
+                cancelTranslate.setEnabled(false);
+                translate.setEnabled(modelLoaded);
+
+                if (isFinishing() || isDestroyed()) return;
+
+                output.setText(
+                    finalResult +
+                    "\n\n界面总耗时：" + finalElapsed + " ms"
+                );
+
+                status.setText(
+                    cancelRequested
+                        ? "翻译已停止。可以检查结果或重新测试。"
+                        : "本次翻译已结束。"
+                );
             });
         });
     }
 
     @Override
     protected void onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
+
+        if (translationRunning) {
+            // 先通知正在执行的原生翻译停止。
+            nativeCancel();
+        }
+
+        // 单线程队列会等当前翻译退出后再释放模型。
         worker.execute(MainActivity::nativeClose);
         worker.shutdown();
+
         super.onDestroy();
     }
 }
