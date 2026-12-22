@@ -133,9 +133,11 @@ Java_com_womomo8_voxtranslator_MainActivity_nativeLoad(
 
     const std::string model_path = jstr(env, path);
 
-    // Use the official engine defaults.
-    // Do not override official thread, poll or token settings.
+    // Use settings suitable for the 2GB Android TV box.
     auto params = voxnexus_mt_default_params();
+
+    params.max_input_tokens = 256;
+    params.max_output_tokens = 96;
 
     params.use_mmap = true;
 
