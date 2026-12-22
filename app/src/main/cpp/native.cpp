@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <string>
+#include <mutex>
 #include <shared_mutex>
 #include "voxnexus-mt.h"
 
