@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
 
     private static final long TRANSLATION_TIMEOUT = 180000;
 
-    private final ExecutorService worker =
+    private static final ExecutorService worker =
         Executors.newSingleThreadExecutor();
 
     private final Handler mainHandler =
