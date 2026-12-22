@@ -539,9 +539,17 @@ public class MainActivity extends Activity {
 
         try {
             if (backup.exists()) {
-                throw new IOException(
-                    "发现上次导入留下的备份文件，为避免覆盖，请先检查备份。"
-                );
+                if (!modelLoaded) {
+                    throw new IOException(
+                        "发现上次导入留下的备份文件，当前模型尚未成功加载。为避免丢失旧模型，已停止导入。"
+                    );
+                }
+
+                if (!backup.delete()) {
+                    throw new IOException(
+                        "无法清理旧模型备份文件，已停止导入。"
+                    );
+                }
             }
 
             if (temp.exists() && !temp.delete()) {
