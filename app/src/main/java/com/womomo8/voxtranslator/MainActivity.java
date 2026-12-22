@@ -117,43 +117,20 @@ public class MainActivity extends Activity {
 
         root.addView(status);
 
+
         downloadModel = new Button(this);
-        downloadModel.setText("③ 在线下载 VoxNexus 模型");
+        downloadModel.setText("① 在线下载 VoxNexus 模型");
         downloadModel.setOnClickListener(
             v -> downloadModelFromRelease()
         );
         root.addView(downloadModel);
 
-        Button scan = new Button(this);
-
-        scan.setText("① 自动扫描 Download 下载目录");
-
-        scan.setOnClickListener(
-            v -> requestStorageAndScan()
-        );
-
-        root.addView(scan);
-
         Button pick = new Button(this);
-
-        pick.setText("② 浏览内部存储 / U盘选择模型");
-
+        pick.setText("② 选择本地模型（内部存储 / U盘）");
         pick.setOnClickListener(
             v -> openPicker(Intent.ACTION_OPEN_DOCUMENT)
         );
-
         root.addView(pick);
-
-        Button fallback = new Button(this);
-
-        fallback.setText("文件选择备用入口");
-
-        fallback.setOnClickListener(
-            v -> openPicker(Intent.ACTION_GET_CONTENT)
-        );
-
-        root.addView(fallback);
-
 
         input = new EditText(this);
         input.setId(View.generateViewId());
@@ -173,10 +150,11 @@ public class MainActivity extends Activity {
             "输入英文，例如：Where is the nearest subway station?"
         );
 
-        fallback.setId(View.generateViewId());
-        fallback.setNextFocusDownId(input.getId());
+        pick.setId(View.generateViewId());
+        pick.setNextFocusDownId(input.getId());
 
-        input.setNextFocusUpId(fallback.getId());
+        input.setNextFocusUpId(pick.getId());
+
 
         input.setOnFocusChangeListener((v, hasFocus) -> {
             if (hasFocus) {
