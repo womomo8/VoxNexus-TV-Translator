@@ -137,7 +137,9 @@ public class MainActivity extends Activity {
 
         root.addView(fallback);
 
+
         input = new EditText(this);
+        input.setId(View.generateViewId());
 
         input.setTextSize(20);
         input.setMinLines(2);
@@ -148,10 +150,36 @@ public class MainActivity extends Activity {
         input.setFocusable(true);
         input.setFocusableInTouchMode(true);
         input.setLongClickable(true);
+        input.setShowSoftInputOnFocus(true);
 
         input.setHint(
             "输入英文，例如：Where is the nearest subway station?"
         );
+
+        fallback.setId(View.generateViewId());
+        fallback.setNextFocusDownId(input.getId());
+
+        input.setNextFocusUpId(fallback.getId());
+
+        input.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                input.post(() -> {
+                    if (!input.hasFocus()) {
+                        return;
+                    }
+
+                    InputMethodManager imm =
+                        (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+
+                    if (imm != null) {
+                        imm.showSoftInput(
+                            input,
+                            InputMethodManager.SHOW_IMPLICIT
+                        );
+                    }
+                });
+            }
+        });
 
         input.setOnClickListener(v -> {
             input.requestFocus();
@@ -170,6 +198,7 @@ public class MainActivity extends Activity {
         root.addView(input);
 
         Button sample = new Button(this);
+        sample.setId(View.generateViewId());
 
         sample.setText("填入测试句");
 
@@ -177,9 +206,16 @@ public class MainActivity extends Activity {
             "The government announced a new plan to improve public transport and reduce traffic congestion across the city."
         ));
 
+        sample.setNextFocusUpId(input.getId());
+        sample.setNextFocusDownId(translateIdPlaceholder);
+
         root.addView(sample);
 
         translate = new Button(this);
+        translate.setId(View.generateViewId());
+
+        sample.setNextFocusDownId(translate.getId());
+        translate.setNextFocusUpId(sample.getId());
 
         translate.setText("③ 翻译");
         translate.setEnabled(false);
@@ -191,6 +227,9 @@ public class MainActivity extends Activity {
         root.addView(translate);
 
         cancelTranslate = new Button(this);
+        cancelTranslate.setId(View.generateViewId());
+        translate.setNextFocusDownId(cancelTranslate.getId());
+        cancelTranslate.setNextFocusUpId(translate.getId());
 
         cancelTranslate.setText("取消翻译");
         cancelTranslate.setEnabled(false);
