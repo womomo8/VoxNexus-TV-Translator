@@ -117,6 +117,15 @@ public class MainActivity extends Activity {
 
         root.addView(status);
 
+        downloadModel = new Button(this);
+        downloadModel.setText("③ 在线下载 VoxNexus 模型");
+        downloadModel.setOnClickListener(
+            v -> downloadModelFromRelease()
+        );
+        root.addView(downloadModel);
+
+        Button scan = new Button(this);
+
         Button scan = new Button(this);
 
         scan.setText("① 自动扫描 Download 下载目录");
@@ -584,6 +593,207 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void downloadModelFromRelease() {
+        if (translationRunning) {
+            status.setText("请先结束当前翻译，再下载模型。");
+            return;
+        }
+
+        downloadModel.setEnabled(false);
+        translate.setEnabled(false);
+        status.setText("正在连接 GitHub，准备下载模型……");
+
+        worker.execute(() -> {
+            File target = new File(
+                getFilesDir(),
+                "VoxNexus-MT-0.6B-Q4_0.gguf"
+            );
+
+            File temp = new File(
+                getFilesDir(),
+                "VoxNexus-MT-0.6B-Q4_0.gguf.download"
+            );
+
+            File backup = new File(
+                getFilesDir(),
+                "VoxNexus-MT-0.6B-Q4_0.gguf.backup"
+            );
+
+            HttpURLConnection connection = null;
+            boolean oldModelBackedUp = false;
+
+            try {
+                URL url = new URL(MODEL_URL);
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setInstanceFollowRedirects(true);
+                connection.setConnectTimeout(20000);
+                connection.setReadTimeout(30000);
+                connection.setRequestProperty(
+                    "User-Agent",
+                    "VoxNexus-TV-Translator"
+                );
+
+                int response = connection.getResponseCode();
+
+                if (response != HttpURLConnection.HTTP_OK) {
+                    throw new IOException(
+                        "GitHub 下载失败，HTTP " + response
+                    );
+                }
+
+                long total = connection.getContentLengthLong();
+                long downloaded = 0;
+                long lastUpdate = 0;
+
+                try (
+                    InputStream in = new BufferedInputStream(
+                        connection.getInputStream()
+                    );
+                    OutputStream out = new BufferedOutputStream(
+                        new FileOutputStream(temp)
+                    )
+                ) {
+                    byte[] buffer = new byte[1024 * 1024];
+                    int count;
+
+                    while ((count = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, count);
+                        downloaded += count;
+
+                        if (downloaded - lastUpdate >= 1024 * 1024) {
+                            lastUpdate = downloaded;
+
+                            final long current = downloaded;
+                            final long expected = total;
+
+                            runOnUiThread(() -> {
+                                String progress =
+                                    current / (1024 * 1024) + " MB";
+
+                                if (expected > 0) {
+                                    int percent = (int) (
+                                        current * 100 / expected
+                                    );
+
+                                    progress += " / " +
+                                        expected / (1024 * 1024) +
+                                        " MB（" + percent + "%）";
+                                }
+
+                                status.setText(
+                                    "正在下载模型：" + progress
+                                );
+                            });
+                        }
+                    }
+                }
+
+                runOnUiThread(() ->
+                    status.setText("下载完成，正在检查模型完整性……")
+                );
+
+                MessageDigest digest =
+                    MessageDigest.getInstance("SHA-256");
+
+                try (InputStream in = new FileInputStream(temp)) {
+                    byte[] buffer = new byte[1024 * 1024];
+                    int count;
+
+                    while ((count = in.read(buffer)) != -1) {
+                        digest.update(buffer, 0, count);
+                    }
+                }
+
+                StringBuilder hash = new StringBuilder();
+
+                for (byte b : digest.digest()) {
+                    hash.append(String.format(
+                        Locale.ROOT,
+                        "%02x",
+                        b & 0xff
+                    ));
+                }
+
+                if (!MODEL_SHA256.equals(hash.toString())) {
+                    throw new IOException(
+                        "SHA-256 校验失败，下载文件不完整。"
+                    );
+                }
+
+                if (backup.exists() && !backup.delete()) {
+                    throw new IOException("无法清理旧备份文件。");
+                }
+
+                if (modelLoaded) {
+                    nativeClose();
+                    modelLoaded = false;
+                }
+
+                if (target.exists()) {
+                    if (!target.renameTo(backup)) {
+                        throw new IOException("无法备份原模型。");
+                    }
+                    oldModelBackedUp = true;
+                }
+
+                if (!temp.renameTo(target)) {
+                    throw new IOException("无法保存下载好的模型。");
+                }
+
+                String result = nativeLoad(
+                    target.getAbsolutePath()
+                );
+
+                if (!"OK".equals(result)) {
+                    nativeClose();
+                    target.delete();
+
+                    if (oldModelBackedUp) {
+                        backup.renameTo(target);
+                        String oldResult = nativeLoad(
+                            target.getAbsolutePath()
+                        );
+                        modelLoaded = "OK".equals(oldResult);
+                    }
+
+                    throw new IOException(
+                        "新模型加载失败：" + result
+                    );
+                }
+
+                modelLoaded = true;
+
+                if (backup.exists()) {
+                    backup.delete();
+                }
+
+                runOnUiThread(() -> {
+                    status.setText(
+                        "模型下载、校验和加载全部成功，可以开始翻译。"
+                    );
+                    translate.setEnabled(true);
+                    downloadModel.setEnabled(true);
+                });
+
+            } catch (Exception e) {
+                temp.delete();
+
+                runOnUiThread(() -> {
+                    status.setText(
+                        "模型下载失败：" + e.getMessage()
+                    );
+                    translate.setEnabled(modelLoaded);
+                    downloadModel.setEnabled(true);
+                });
+
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+        });
+    }
+    
     private void showError(String message) {
         runOnUiThread(() ->
             status.setText(message)
