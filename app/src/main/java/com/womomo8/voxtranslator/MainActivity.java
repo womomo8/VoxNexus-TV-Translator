@@ -1271,13 +1271,15 @@ public void onBackPressed() {
     protected void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
 
-        if (translationRunning) {
-            nativeCancel();
-        }
+if (!exitRequested) {
+    if (translationRunning) {
+        nativeCancel();
+    }
 
-        worker.execute(
-            MainActivity::nativeClose
-        );
+    worker.execute(
+        MainActivity::nativeClose
+    );
+}
 
         super.onDestroy();
     }
