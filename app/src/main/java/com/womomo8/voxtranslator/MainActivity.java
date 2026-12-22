@@ -1202,6 +1202,7 @@ public class MainActivity extends Activity {
                 translationRunning = false;
 
                 cancelTranslate.setEnabled(false);
+                cancelTranslate.setVisibility(View.GONE);
 
                 translate.setEnabled(modelLoaded);
 
