@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
 
     private volatile boolean translationRunning = false;
     private volatile boolean modelLoaded = false;
+    private volatile boolean exitRequested = false;
 
     private volatile boolean cancelRequested = false;
 
