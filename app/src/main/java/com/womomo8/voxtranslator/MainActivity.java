@@ -1240,6 +1240,33 @@ public class MainActivity extends Activity {
         });
     }
 
+@Override
+public void onBackPressed() {
+    if (exitRequested) {
+        return;
+    }
+
+    exitRequested = true;
+
+    status.setText("正在停止翻译并释放模型，请稍候……");
+    translate.setEnabled(false);
+    cancelTranslate.setEnabled(false);
+
+    if (translationRunning) {
+        cancelRequested = true;
+        nativeCancel();
+    }
+
+    worker.execute(() -> {
+        nativeClose();
+
+        runOnUiThread(() -> {
+            modelLoaded = false;
+            finish();
+        });
+    });
+}
+    
     @Override
     protected void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
