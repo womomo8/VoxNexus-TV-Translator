@@ -273,6 +273,8 @@ public class MainActivity extends Activity {
         root.addView(note);
 
         setContentView(root);
+
+        autoLoadSavedModel();
     }
 
     private void requestStorageAndScan() {
@@ -466,6 +468,56 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void autoLoadSavedModel() {
+        File modelFile = new File(
+            getFilesDir(),
+            "VoxNexus-MT-0.6B-Q4_0.gguf"
+        );
+
+        if (!modelFile.exists() ||
+            modelFile.length() < 1024 * 1024) {
+
+            status.setText(
+                "尚未找到本地模型，请先导入模型文件。"
+            );
+            return;
+        }
+
+        status.setText(
+            "发现本地模型，正在自动加载……"
+        );
+
+        worker.execute(() -> {
+            String result;
+
+            try {
+                result = nativeLoad(
+                    modelFile.getAbsolutePath()
+                );
+            } catch (Exception e) {
+                result = "自动加载异常：" + e.getMessage();
+            }
+
+            final String loadResult = result;
+
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+
+                modelLoaded = "OK".equals(loadResult);
+
+                status.setText(
+                    modelLoaded
+                        ? "本地模型已自动加载，可以开始翻译。"
+                        : "模型自动加载失败：" + loadResult
+                );
+
+                translate.setEnabled(modelLoaded);
+            });
+        });
+    }
+    
     private void importAndLoad(InputStream in) throws Exception {
         File dest = new File(
             getFilesDir(),
