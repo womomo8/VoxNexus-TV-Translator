@@ -615,12 +615,15 @@ public class MainActivity extends Activity {
 
             modelLoaded = true;
 
-            if (backup.exists()) {
-                backup.delete();
-            }
+            boolean backupCleanupFailed =
+                backup.exists() && !backup.delete();
 
             runOnUiThread(() -> {
-                status.setText("模型已安全导入并加载，可以开始翻译。");
+                status.setText(
+                    backupCleanupFailed
+                        ? "模型已导入并加载成功，但旧备份文件清理失败。"
+                        : "模型已安全导入并加载，可以开始翻译。"
+                );
                 translate.setEnabled(true);
             });
 
