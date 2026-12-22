@@ -874,13 +874,60 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 temp.delete();
 
+                String recoveryMessage = "";
+
+                if (oldModelBackedUp && backup.exists()) {
+                    try {
+                        if (target.exists() && !target.delete()) {
+                            throw new IOException(
+                                "无法删除未成功加载的新模型文件。"
+                            );
+                        }
+
+                        if (!backup.renameTo(target)) {
+                            throw new IOException(
+                                "原模型备份恢复失败，备份文件仍保留。"
+                            );
+                        }
+
+                        String oldResult = nativeLoad(
+                            target.getAbsolutePath()
+                        );
+
+                        modelLoaded = "OK".equals(oldResult);
+
+                        if (!modelLoaded) {
+                            throw new IOException(
+                                "原模型文件已恢复，但重新加载失败：" +
+                                oldResult
+                            );
+                        }
+
+                        recoveryMessage = "原模型已恢复，可以继续使用。";
+
+                    } catch (Exception recoveryError) {
+                        modelLoaded = false;
+                        recoveryMessage =
+                            "恢复过程出现问题：" +
+                            recoveryError.getMessage();
+                    }
+                }
+
+                final boolean loaded = modelLoaded;
+                final String message =
+                    e.getMessage() +
+                    (recoveryMessage.isEmpty()
+                        ? ""
+                        : "\n" + recoveryMessage);
+
                 runOnUiThread(() -> {
                     status.setText(
-                        "模型下载失败：" + e.getMessage()
+                        "模型更新失败：" + message
                     );
-                    translate.setEnabled(modelLoaded);
+                    translate.setEnabled(loaded);
                     downloadModel.setEnabled(true);
                 });
+
 
             } finally {
                 if (connection != null) {
