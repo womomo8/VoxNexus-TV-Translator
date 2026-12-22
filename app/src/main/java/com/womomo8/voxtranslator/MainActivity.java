@@ -59,6 +59,13 @@ public class MainActivity extends Activity {
 
     private Button translate;
     private Button cancelTranslate;
+    private Button downloadModel;
+
+    private static final String MODEL_URL =
+        "https://github.com/womomo8/VoxNexus-TV-Translator/releases/download/model-v1.0/VoxNexus-MT-0.6B-Q4_0.gguf";
+
+    private static final String MODEL_SHA256 =
+        "8e5bb02399d158d5d4ddf0f9a705115b60d8c2af4f301de43d2bcea7e2b9cd97";
 
     private ScrollView outputScroll;
 
