@@ -1034,7 +1034,6 @@ public class MainActivity extends Activity {
             status.setText(message);
         });
     }
-    }
 
     // Called by JNI on the native translation worker thread.
     private void onNativeProgress(String partial) {
