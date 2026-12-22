@@ -1,3 +1,73 @@
 plugins {
-    id 'com.android.application' version '8.7.3' apply false
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.womomo8.voxtranslator'
+    compileSdk 35
+
+    // Match the NDK version used by the official VoxNexus Android build.
+    ndkVersion '29.0.14206865'
+
+    defaultConfig {
+        applicationId 'com.womomo8.voxtranslator'
+        minSdk 28
+        targetSdk 28
+        versionCode 1
+        versionName '0.2-diagnostic'
+
+        ndk {
+            abiFilters 'armeabi-v7a'
+        }
+
+        externalNativeBuild {
+            cmake {
+                cppFlags '-std=c++17'
+
+                targets 'vox_jni'
+
+                arguments '-DANDROID_STL=c++_shared',
+                    '-DGGML_NATIVE=OFF',
+                    '-DGGML_OPENMP=OFF',
+                    '-DGGML_LLAMAFILE=OFF',
+                    '-DGGML_BACKEND_DL=OFF',
+                    '-DGGML_CPU_ALL_VARIANTS=OFF',
+                    '-DLLAMA_OPENSSL=OFF',
+                    '-DLLAMA_BUILD_COMMON=OFF',
+                    '-DLLAMA_BUILD_TOOLS=OFF',
+                    '-DLLAMA_BUILD_TESTS=OFF',
+                    '-DLLAMA_BUILD_EXAMPLES=OFF',
+                    '-DLLAMA_BUILD_SERVER=OFF',
+                    '-DBUILD_SHARED_LIBS=ON'
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    // This is a test APK. Sign the Release build with the same
+    // debug key so it can be installed over the previous test APK.
+    buildTypes {
+        release {
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
 }
