@@ -795,6 +795,10 @@ public class MainActivity extends Activity {
                             final long expected = total;
 
                             runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) {
+                                    return;
+                                }
+
                                 String progress =
                                     current / (1024 * 1024) + " MB";
 
