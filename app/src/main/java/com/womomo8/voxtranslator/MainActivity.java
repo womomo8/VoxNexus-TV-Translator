@@ -1099,6 +1099,7 @@ public class MainActivity extends Activity {
 
         translate.setEnabled(false);
         cancelTranslate.setEnabled(true);
+        cancelTranslate.setVisibility(View.VISIBLE);
 
         output.setText(
             "正在等待模型输出第一个中文译文……"
