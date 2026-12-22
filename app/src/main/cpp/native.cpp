@@ -136,8 +136,8 @@ Java_com_womomo8_voxtranslator_MainActivity_nativeLoad(
     // Use settings suitable for the 2GB Android TV box.
     auto params = voxnexus_mt_default_params();
 
-    params.n_threads = 1;
-    params.n_threads_batch = 1;
+    params.n_threads = 0;
+    params.n_threads_batch = 0;
 
     params.max_input_tokens = 256;
     params.max_output_tokens = 256;
