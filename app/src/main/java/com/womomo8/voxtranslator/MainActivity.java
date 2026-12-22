@@ -1228,8 +1228,6 @@ public class MainActivity extends Activity {
             MainActivity::nativeClose
         );
 
-        worker.shutdown();
-
         super.onDestroy();
     }
 }
