@@ -993,6 +993,10 @@ public class MainActivity extends Activity {
                         : "");
 
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+
                     status.setText(
                         "模型更新失败：" + message
                     );
