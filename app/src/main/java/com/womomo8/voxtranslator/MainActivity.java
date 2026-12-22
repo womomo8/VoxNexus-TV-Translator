@@ -820,9 +820,13 @@ public class MainActivity extends Activity {
                     }
                 }
 
-                runOnUiThread(() ->
-                    status.setText("下载完成，正在检查模型完整性……")
-                );
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+
+                    status.setText("下载完成，正在检查模型完整性……");
+                });
 
                 MessageDigest digest =
                     MessageDigest.getInstance("SHA-256");
