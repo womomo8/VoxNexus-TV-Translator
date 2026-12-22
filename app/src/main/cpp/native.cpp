@@ -240,15 +240,22 @@ Java_com_womomo8_voxtranslator_MainActivity_nativeTranslate(
     std::string out;
 
 if (status == VOXNEXUS_MT_OK && result.text) {
-    out = result.text;
+    const std::string final_text = result.text;
+    out = final_text;
 
     out += "\n\n========== 译文内容诊断 ==========";
 
+    out += "\n最终译文是否为空：";
+    out += final_text.empty() ? "是" : "否";
+
     out += "\n最终译文 UTF-8 字节数：";
-    out += std::to_string(out.size());
+    out += std::to_string(final_text.size());
 
     out += "\n最终译文字符数：";
-    out += std::to_string(utf8_character_count(result.text));
+    out += std::to_string(utf8_character_count(final_text));
+
+    out += "\n最后一次回调是否为空：";
+    out += progress.last_partial.empty() ? "是" : "否";
 
     out += "\n最后一次回调字节数：";
     out += std::to_string(progress.last_partial.size());
@@ -257,6 +264,9 @@ if (status == VOXNEXUS_MT_OK && result.text) {
     out += std::to_string(
         utf8_character_count(progress.last_partial)
     );
+
+    out += "\n最终译文与最后回调是否一致：";
+    out += (final_text == progress.last_partial) ? "是" : "否";
 
     out += "\n是否达到输出上限：";
     out += result.truncated ? "是" : "否";
