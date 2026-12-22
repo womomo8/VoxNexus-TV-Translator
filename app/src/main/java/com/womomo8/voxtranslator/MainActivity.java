@@ -880,7 +880,8 @@ public class MainActivity extends Activity {
                 });
 
             } catch (Exception e) {
-                temp.delete();
+                boolean tempCleanupFailed =
+                    temp.exists() && !temp.delete();
 
                 String recoveryMessage = "";
 
