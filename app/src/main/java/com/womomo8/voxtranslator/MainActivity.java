@@ -911,6 +911,32 @@ public class MainActivity extends Activity {
                     }
                 }
 
+                else if (!modelLoaded && target.exists()) {
+                    try {
+                        String oldResult = nativeLoad(
+                            target.getAbsolutePath()
+                        );
+
+                        modelLoaded = "OK".equals(oldResult);
+
+                        if (!modelLoaded) {
+                            throw new IOException(
+                                "原模型仍在，但重新加载失败：" +
+                                oldResult
+                            );
+                        }
+
+                        recoveryMessage =
+                            "原模型仍在原位置，已重新加载。";
+
+                    } catch (Exception recoveryError) {
+                        modelLoaded = false;
+                        recoveryMessage =
+                            "原模型重新加载失败：" +
+                            recoveryError.getMessage();
+                    }
+                }                
+                
                 final boolean loaded = modelLoaded;
                 final String message =
                     e.getMessage() +
