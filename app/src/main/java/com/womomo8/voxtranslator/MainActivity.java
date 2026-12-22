@@ -207,7 +207,6 @@ public class MainActivity extends Activity {
         ));
 
         sample.setNextFocusUpId(input.getId());
-        sample.setNextFocusDownId(translateIdPlaceholder);
 
         root.addView(sample);
 
