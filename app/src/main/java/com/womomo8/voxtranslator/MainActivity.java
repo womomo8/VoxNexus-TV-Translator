@@ -16,18 +16,11 @@ import android.text.InputType;
 import android.view.inputmethod.InputMethodManager;
 import android.app.AlertDialog;
 
-import com.google.android.gms.tasks.Tasks;
-import com.google.mlkit.nl.languageid.LanguageIdentification;
-import com.google.mlkit.nl.languageid.LanguageIdentifier;
-
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Locale;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -39,12 +32,8 @@ public class MainActivity extends Activity {
 
     private static native String nativeLoad(String path);
 
-    private static native String[] nativeGetLanguages();
-
     private static native String nativeTranslate(
         String text,
-        String sourceLanguage,
-        String targetLanguage,
         MainActivity callbackTarget
     );
 
@@ -71,11 +60,6 @@ public class MainActivity extends Activity {
     private Button translate;
     private Button cancelTranslate;
     private Button downloadModel;
-    private Button sourceLanguageButton;
-    private Button targetLanguageButton;
-
-    private volatile String selectedSourceLanguage = "";
-    private volatile String selectedTargetLanguage = "";
 
     private static final String MODEL_URL =
         "https://github.com/womomo8/VoxNexus-TV-Translator/releases/download/model-v1.0/VoxNexus-MT-0.6B-Q4_0.gguf";
@@ -209,20 +193,6 @@ public class MainActivity extends Activity {
 
         root.addView(input);
 
-        sourceLanguageButton = new Button(this);
-        sourceLanguageButton.setText("源语言：自动识别");
-        sourceLanguageButton.setOnClickListener(
-            v -> showLanguagePicker(true)
-        );
-        root.addView(sourceLanguageButton);
-
-        targetLanguageButton = new Button(this);
-        targetLanguageButton.setText("目标语言：跟随系统语言");
-        targetLanguageButton.setOnClickListener(
-            v -> showLanguagePicker(false)
-        );
-        root.addView(targetLanguageButton);
-
         translate = new Button(this);
         translate.setId(View.generateViewId());
 
@@ -243,7 +213,7 @@ public class MainActivity extends Activity {
         cancelTranslate.setText("取消翻译");
         cancelTranslate.setEnabled(false);
         cancelTranslate.setVisibility(View.GONE);
-
+        
         cancelTranslate.setOnClickListener(
             v -> cancelCurrentTranslation()
         );
@@ -528,6 +498,7 @@ public class MainActivity extends Activity {
             });
         });
     }
+    
     private void importAndLoad(InputStream in) throws Exception {
         File dest = new File(
             getFilesDir(),
@@ -727,8 +698,7 @@ public class MainActivity extends Activity {
             });
 
             throw new IOException(message, e);
-
-        } finally {
+                } finally {
             try {
                 in.close();
             } catch (IOException ignored) {
@@ -1009,8 +979,7 @@ public class MainActivity extends Activity {
                             "原模型重新加载失败：" +
                             recoveryError.getMessage();
                     }
-                }
-
+                }                                
                 final boolean loaded = modelLoaded;
                 final String message =
                     e.getMessage() +
@@ -1033,6 +1002,7 @@ public class MainActivity extends Activity {
                     downloadModel.setEnabled(true);
                 });
 
+
             } finally {
                 if (connection != null) {
                     connection.disconnect();
@@ -1040,580 +1010,53 @@ public class MainActivity extends Activity {
             }
         });
     }
-    // Tracks whether the native translation call is currently active.
-    private volatile boolean nativeCallStarted = false;
-
-    private void updateLanguageButtonLabels() {
-        if (sourceLanguageButton != null) {
-            sourceLanguageButton.setText(
-                selectedSourceLanguage.isEmpty()
-                    ? "源语言：自动识别"
-                    : "源语言：" + languageDisplayName(selectedSourceLanguage)
-            );
-        }
-
-        if (targetLanguageButton != null) {
-            targetLanguageButton.setText(
-                selectedTargetLanguage.isEmpty()
-                    ? "目标语言：跟随系统（" +
-                        languageDisplayName(getSystemLanguageTag()) + "）"
-                    : "目标语言：" +
-                        languageDisplayName(selectedTargetLanguage)
-            );
-        }
-    }
-
-    private Locale getSystemLocale() {
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 24) {
-                Locale locale = getResources()
-                    .getConfiguration()
-                    .getLocales()
-                    .get(0);
-
-                if (locale != null) {
-                    return locale;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-
-        return Locale.getDefault();
-    }
-
-    private String getSystemLanguageTag() {
-        Locale locale = getSystemLocale();
-
-        if ("zh".equalsIgnoreCase(locale.getLanguage())) {
-            String country = locale.getCountry();
-
-            if ("TW".equalsIgnoreCase(country) ||
-                "HK".equalsIgnoreCase(country) ||
-                "MO".equalsIgnoreCase(country)) {
-                return "zh-Hant";
-            }
-
-            return "zh-Hans";
-        }
-
-        return locale.toLanguageTag();
-    }
-
-    private String languageDisplayName(String code) {
-        if (code == null || code.isEmpty()) {
-            return "未知语言";
-        }
-
-        Locale locale = Locale.forLanguageTag(code);
-        String name = locale.getDisplayName(Locale.CHINESE);
-
-        if (name == null || name.isEmpty()) {
-            return code;
-        }
-
-        return name + "（" + code + "）";
-    }
-
-    private List<String> getModelLanguages() {
-        String[] values = nativeGetLanguages();
-
-        List<String> languages = new ArrayList<>();
-
-        if (values == null) {
-            return languages;
-        }
-
-        for (String value : values) {
-            if (value != null && !value.trim().isEmpty()) {
-                String code = value.trim();
-
-                if (!languages.contains(code)) {
-                    languages.add(code);
-                }
-            }
-        }
-
-        return languages;
-    }
-
-    private String findSupportedLanguage(
-        String requested,
-        List<String> supported
-    ) {
-        if (requested == null || requested.trim().isEmpty()) {
-            return null;
-        }
-
-        String wanted = requested.trim();
-
-        for (String code : supported) {
-            if (code.equalsIgnoreCase(wanted)) {
-                return code;
-            }
-        }
-
-        Locale requestedLocale = Locale.forLanguageTag(wanted);
-        String language = requestedLocale.getLanguage();
-
-        if (language.isEmpty()) {
-            return null;
-        }
-
-        if ("zh".equalsIgnoreCase(language)) {
-            String script = requestedLocale.getScript();
-
-            if (script.isEmpty()) {
-                script = "Hans";
-            }
-
-            for (String code : supported) {
-                Locale candidate = Locale.forLanguageTag(code);
-
-                if ("zh".equalsIgnoreCase(candidate.getLanguage()) &&
-                    script.equalsIgnoreCase(candidate.getScript())) {
-                    return code;
-                }
-            }
-
-            for (String code : supported) {
-                Locale candidate = Locale.forLanguageTag(code);
-
-                if ("zh".equalsIgnoreCase(candidate.getLanguage()) &&
-                    candidate.getScript().isEmpty()) {
-                    return code;
-                }
-            }
-
-            return null;
-        }
-
-        for (String code : supported) {
-            Locale candidate = Locale.forLanguageTag(code);
-
-            if (language.equalsIgnoreCase(candidate.getLanguage())) {
-                return code;
-            }
-        }
-
-        return null;
-    }
-
-    private void showLanguagePicker(boolean source) {
-        if (!modelLoaded) {
-            Toast.makeText(
-                this,
-                "请先加载模型，再选择语言。",
-                Toast.LENGTH_SHORT
-            ).show();
-            return;
-        }
-
-        if (translationRunning) {
-            Toast.makeText(
-                this,
-                "翻译过程中不能修改语言。",
-                Toast.LENGTH_SHORT
-            ).show();
-            return;
-        }
-
-        status.setText("正在读取模型支持的语言……");
-
-        worker.execute(() -> {
-            List<String> languages;
-
-            try {
-                languages = getModelLanguages();
-            } catch (Exception e) {
-                showError("读取模型语言失败：" + e.getMessage());
+    
+    private void showError(String message) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
                 return;
             }
 
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                if (languages.isEmpty()) {
-                    status.setText("没有读取到模型支持的语言。");
-                    return;
-                }
-
-                List<String> codes = new ArrayList<>();
-                List<String> labels = new ArrayList<>();
-
-                if (source) {
-                    codes.add("");
-                    labels.add("自动识别输入语言");
-                } else {
-                    codes.add("");
-                    labels.add(
-                        "跟随系统语言：" +
-                        languageDisplayName(getSystemLanguageTag())
-                    );
-                }
-
-                for (String code : languages) {
-                    codes.add(code);
-                    labels.add(languageDisplayName(code));
-                }
-
-                String[] items = labels.toArray(new String[0]);
-
-                new AlertDialog.Builder(this)
-                    .setTitle(source ? "选择源语言" : "选择目标语言")
-                    .setItems(items, (dialog, which) -> {
-                        String selected = codes.get(which);
-
-                        if (source) {
-                            selectedSourceLanguage = selected;
-                        } else {
-                            selectedTargetLanguage = selected;
-                        }
-
-                        updateLanguageButtonLabels();
-
-                        status.setText("语言设置已更新。");
-                    })
-                    .setNegativeButton("取消", null)
-                    .show();
-            });
+            status.setText(message);
         });
     }
 
-    private String detectSourceLanguage(String text) throws Exception {
-        LanguageIdentifier identifier =
-            LanguageIdentification.getClient();
-
-        try {
-            String detected = Tasks.await(
-                identifier.identifyLanguage(text),
-                30,
-                TimeUnit.SECONDS
-            );
-
-            if (detected == null ||
-                detected.isEmpty() ||
-                "und".equalsIgnoreCase(detected)) {
-                throw new IOException(
-                    "无法识别输入文本的语言，请手动选择源语言。"
-                );
-            }
-
-            if ("zh".equalsIgnoreCase(detected)) {
-                Locale systemLocale = getSystemLocale();
-
-                String country = systemLocale.getCountry();
-
-                if ("TW".equalsIgnoreCase(country) ||
-                    "HK".equalsIgnoreCase(country) ||
-                    "MO".equalsIgnoreCase(country)) {
-                    return "zh-Hant";
-                }
-
-                return "zh-Hans";
-            }
-
-            return detected;
-
-        } finally {
-            identifier.close();
-        }
-    }
-
-    private void runTranslation() {
-        if (translationRunning) {
-            return;
-        }
-
-        if (!modelLoaded) {
-            status.setText("请先加载模型。");
-            return;
-        }
-
-        String text = input.getText().toString().trim();
-
-        if (text.isEmpty()) {
-            status.setText("请先输入需要翻译的文字。");
-            return;
-        }
-
-        translationRunning = true;
-        cancelRequested = false;
-        timeoutTriggered = false;
-        nativeCallStarted = false;
-        firstProgressReceived = false;
-
-        translationId++;
-        final int currentId = translationId;
-
-        translationStartedAt = SystemClock.elapsedRealtime();
-
-        output.setText("正在准备翻译……");
-        status.setText("正在识别语言并检查模型支持情况……");
-
-        translate.setEnabled(false);
-        downloadModel.setEnabled(false);
-        sourceLanguageButton.setEnabled(false);
-        targetLanguageButton.setEnabled(false);
-
-        cancelTranslate.setVisibility(View.VISIBLE);
-        cancelTranslate.setEnabled(true);
-
-        timeoutTask = () -> {
-            if (!translationRunning ||
-                translationId != currentId) {
-                return;
-            }
-
-            timeoutTriggered = true;
-            cancelRequested = true;
-
-            status.setText(
-                "已达到180秒等待上限，正在请求引擎停止……"
-            );
-
-            if (nativeCallStarted) {
-                nativeCancel();
-            }
-        };
-
-        mainHandler.postDelayed(
-            timeoutTask,
-            TRANSLATION_TIMEOUT
-        );
-
-        waitingTask = new Runnable() {
-            @Override
-            public void run() {
-                if (!translationRunning ||
-                    translationId != currentId) {
-                    return;
-                }
-
-                long elapsed =
-                    SystemClock.elapsedRealtime() -
-                    translationStartedAt;
-
-                if (!firstProgressReceived &&
-                    !cancelRequested) {
-                    status.setText(
-                        "正在等待模型生成译文……已等待 " +
-                        (elapsed / 1000) + " 秒"
-                    );
-                }
-
-                mainHandler.postDelayed(this, 5000);
-            }
-        };
-
-        mainHandler.postDelayed(waitingTask, 5000);
-
-        worker.execute(() -> {
-            String result;
-
-            try {
-                if (!modelLoaded) {
-                    throw new IOException("模型尚未加载。");
-                }
-
-                List<String> supported = getModelLanguages();
-
-                if (supported.isEmpty()) {
-                    throw new IOException(
-                        "无法取得模型支持的语言列表。"
-                    );
-                }
-
-                String sourceCode;
-
-                if (selectedSourceLanguage.isEmpty()) {
-                    runOnUiThread(() -> {
-                        if (!isFinishing() && !isDestroyed()) {
-                            status.setText("正在自动识别源语言……");
-                        }
-                    });
-
-                    String detected = detectSourceLanguage(text);
-
-                    sourceCode = findSupportedLanguage(
-                        detected,
-                        supported
-                    );
-
-                } else {
-                    sourceCode = findSupportedLanguage(
-                        selectedSourceLanguage,
-                        supported
-                    );
-                }
-
-                if (sourceCode == null) {
-                    throw new IOException(
-                        "当前模型不支持识别到的源语言，" +
-                        "请检查模型语言列表或手动选择源语言。"
-                    );
-                }
-
-                String targetRequested =
-                    selectedTargetLanguage.isEmpty()
-                        ? getSystemLanguageTag()
-                        : selectedTargetLanguage;
-
-                String targetCode = findSupportedLanguage(
-                    targetRequested,
-                    supported
-                );
-
-                if (targetCode == null) {
-                    throw new IOException(
-                        "当前模型不支持目标语言：" +
-                        targetRequested +
-                        "。请在目标语言设置中选择模型支持的语言。"
-                    );
-                }
-
-                if (cancelRequested) {
-                    throw new IOException("翻译已取消。");
-                }
-
-                final String finalSource = sourceCode;
-                final String finalTarget = targetCode;
-
-                runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        status.setText(
-                            "源语言：" +
-                            languageDisplayName(finalSource) +
-                            "；目标语言：" +
-                            languageDisplayName(finalTarget) +
-                            "。正在翻译……"
-                        );
-                    }
-                });
-
-                if (cancelRequested) {
-                    throw new IOException("翻译已取消。");
-                }
-
-                nativeCallStarted = true;
-
-                if (cancelRequested) {
-                    nativeCancel();
-                }
-
-                result = nativeTranslate(
-                    text,
-                    sourceCode,
-                    targetCode,
-                    this
-                );
-
-                if (result == null || result.isEmpty()) {
-                    result = "翻译失败：引擎没有返回结果。";
-                }
-
-            } catch (Exception e) {
-                result = e.getMessage();
-
-                if (result == null || result.isEmpty()) {
-                    result = "翻译失败：" + e.getClass().getSimpleName();
-                }
-
-                if (!result.startsWith("翻译已取消") &&
-                    !result.startsWith("翻译失败")) {
-                    result = "翻译失败：" + result;
-                }
-
-            } finally {
-                nativeCallStarted = false;
-            }
-
-            finishTranslation(currentId, result);
-        });
-    }
-
-    public void onNativeProgress(String partial) {
-        if (partial == null ||
-            exitRequested ||
-            cancelRequested) {
-            return;
-        }
-
+    // Called by JNI on the native translation worker thread.
+    private void onNativeProgress(String partial) {
         firstProgressReceived = true;
 
+        final int callbackId = translationId;
+
         runOnUiThread(() -> {
-            if (isFinishing() ||
-                isDestroyed() ||
-                exitRequested ||
-                !translationRunning) {
+            if (isFinishing() || isDestroyed()) {
                 return;
             }
 
-            output.setText(partial);
-
-            if (outputScroll != null) {
-                outputScroll.post(
-                    () -> outputScroll.fullScroll(View.FOCUS_DOWN)
-                );
-            }
-
-            status.setText("正在生成译文……");
-        });
-    }
-
-    private void finishTranslation(
-        int completedId,
-        String result
-    ) {
-        mainHandler.post(() -> {
-            if (translationId != completedId) {
+            if (!translationRunning) {
                 return;
             }
 
-            translationRunning = false;
-            nativeCallStarted = false;
-
-            if (timeoutTask != null) {
-                mainHandler.removeCallbacks(timeoutTask);
-                timeoutTask = null;
+            if (translationId != callbackId) {
+                return;
             }
 
-            if (waitingTask != null) {
-                mainHandler.removeCallbacks(waitingTask);
-                waitingTask = null;
+            if (cancelRequested) {
+                return;
             }
 
-            cancelTranslate.setEnabled(false);
-            cancelTranslate.setVisibility(View.GONE);
+            output.setText(
+                "正在生成中文译文：\n\n" + partial
+            );
 
-            translate.setEnabled(modelLoaded);
-            downloadModel.setEnabled(true);
-            sourceLanguageButton.setEnabled(true);
-            targetLanguageButton.setEnabled(true);
+            status.setText(
+                "已经收到中文译文，正在继续生成……"
+            );
 
-            if (timeoutTriggered) {
-                status.setText("翻译超时，已结束本次任务。");
-
-            } else if (cancelRequested ||
-                (result != null &&
-                    result.startsWith("翻译已取消"))) {
-                status.setText("翻译已取消。");
-
-            } else if (result != null &&
-                result.startsWith("翻译失败")) {
-                status.setText("翻译失败，请查看详细信息。");
-
-            } else {
-                status.setText("翻译完成。");
-            }
-
-            if (result != null && !result.isEmpty()) {
-                output.setText(result);
-            }
-
-            cancelRequested = false;
-            timeoutTriggered = false;
+            outputScroll.post(
+                () -> outputScroll.fullScroll(
+                    View.FOCUS_DOWN
+                )
+            );
         });
     }
 
@@ -1624,48 +1067,223 @@ public class MainActivity extends Activity {
 
         cancelRequested = true;
 
-        status.setText("正在取消翻译，请稍候……");
-
-        if (nativeCallStarted) {
-            nativeCancel();
-        }
-
         cancelTranslate.setEnabled(false);
+
+        status.setText(
+            "正在请求引擎停止翻译……"
+        );
+
+        nativeCancel();
     }
 
-    private void showError(String message) {
-        runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) {
-                return;
+    private void runTranslation() {
+        if (translationRunning || !modelLoaded) {
+            return;
+        }
+
+        String text = input.getText().toString().trim();
+
+        if (text.isEmpty()) {
+            return;
+        }
+
+        translationRunning = true;
+
+        cancelRequested = false;
+        timeoutTriggered = false;
+        firstProgressReceived = false;
+
+        final int currentId = ++translationId;
+
+        translationStartedAt =
+            SystemClock.elapsedRealtime();
+
+        translate.setEnabled(false);
+        cancelTranslate.setEnabled(true);
+        cancelTranslate.setVisibility(View.VISIBLE);
+
+        output.setText(
+            "正在等待模型输出第一个中文译文……"
+        );
+
+        status.setText(
+            "正在处理英文，请等待……"
+        );
+
+        waitingTask = new Runnable() {
+            @Override
+            public void run() {
+                if (!translationRunning ||
+                    translationId != currentId ||
+                    firstProgressReceived ||
+                    cancelRequested) {
+
+                    return;
+                }
+
+                long seconds =
+                    (
+                        SystemClock.elapsedRealtime() -
+                        translationStartedAt
+                    ) / 1000;
+
+                status.setText(
+                    "正在等待第一个中文译文……已等待 " +
+                    seconds + " 秒"
+                );
+
+                mainHandler.postDelayed(
+                    this,
+                    1000
+                );
+            }
+        };
+
+        mainHandler.postDelayed(
+            waitingTask,
+            1000
+        );
+
+        timeoutTask = () -> {
+            if (translationRunning &&
+                translationId == currentId) {
+
+                timeoutTriggered = true;
+                cancelRequested = true;
+
+                cancelTranslate.setEnabled(false);
+
+                status.setText(
+                    "翻译超过180秒，正在请求引擎停止……"
+                );
+
+                nativeCancel();
+            }
+        };
+
+        mainHandler.postDelayed(
+            timeoutTask,
+            TRANSLATION_TIMEOUT
+        );
+
+        worker.execute(() -> {
+            long start = SystemClock.elapsedRealtime();
+
+            String result;
+
+            try {
+                result = nativeTranslate(
+                    text,
+                    this
+                );
+
+            } catch (Exception e) {
+                result =
+                    "翻译程序异常：" + e.getMessage();
             }
 
-            status.setText(
-                message == null ? "发生未知错误。" : message
-            );
+            long elapsed =
+                SystemClock.elapsedRealtime() - start;
+
+            final String finalResult = result;
+            final long finalElapsed = elapsed;
+
+            mainHandler.removeCallbacks(timeoutTask);
+            mainHandler.removeCallbacks(waitingTask);
+
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+
+                if (translationId != currentId) {
+                    return;
+                }
+
+                translationRunning = false;
+
+                cancelTranslate.setEnabled(false);
+                cancelTranslate.setVisibility(View.GONE);
+
+                translate.setEnabled(modelLoaded);
+
+                output.setText(
+                    finalResult +
+                    "\n\n界面总耗时：" +
+                    finalElapsed +
+                    " ms"
+                );
+
+                outputScroll.post(
+                    () -> outputScroll.fullScroll(
+                        View.FOCUS_DOWN
+                    )
+                );
+
+                if (timeoutTriggered) {
+                    status.setText(
+                        "已达到180秒保护上限。" +
+                        "诊断信息已显示在下方。"
+                    );
+
+                } else if (cancelRequested) {
+                    status.setText(
+                        "翻译已手动停止。"
+                    );
+
+                } else {
+                    status.setText(
+                        "本次翻译已结束。"
+                    );
+                }
+            });
         });
     }
 
+@Override
+public void onBackPressed() {
+    if (exitRequested) {
+        return;
+    }
+
+    exitRequested = true;
+
+    status.setText("正在停止翻译并释放模型，请稍候……");
+    translate.setEnabled(false);
+    cancelTranslate.setEnabled(false);
+
+    if (translationRunning) {
+        cancelRequested = true;
+        nativeCancel();
+    }
+
+    worker.execute(() -> {
+        nativeClose();
+
+runOnUiThread(() -> {
+    modelLoaded = false;
+    finish();
+    android.os.Process.killProcess(
+        android.os.Process.myPid()
+    );
+});
+    });
+}
+    
     @Override
     protected void onDestroy() {
-        exitRequested = true;
+        mainHandler.removeCallbacksAndMessages(null);
 
-        if (translationRunning) {
-            cancelRequested = true;
+if (!exitRequested) {
+    if (translationRunning) {
+        nativeCancel();
+    }
 
-            if (nativeCallStarted) {
-                nativeCancel();
-            }
-        }
-
-        if (timeoutTask != null) {
-            mainHandler.removeCallbacks(timeoutTask);
-        }
-
-        if (waitingTask != null) {
-            mainHandler.removeCallbacks(waitingTask);
-        }
+    worker.execute(
+        MainActivity::nativeClose
+    );
+}
 
         super.onDestroy();
     }
-}    
-    
+}
