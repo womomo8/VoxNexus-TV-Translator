@@ -162,11 +162,97 @@ Java_com_womomo8_voxtranslator_MainActivity_nativeLoad(
     return env->NewStringUTF("OK");
 }
 
+extern "C" JNIEXPORT jobjectArray JNICALL
+Java_com_womomo8_voxtranslator_MainActivity_nativeGetLanguages(
+    JNIEnv* env,
+    jclass
+) {
+    std::shared_lock<std::shared_mutex> lock(g_mutex);
+
+    jclass string_class = env->FindClass("java/lang/String");
+
+    if (!string_class || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+
+        return nullptr;
+    }
+
+    if (!g_ctx) {
+        jobjectArray empty = env->NewObjectArray(
+            0,
+            string_class,
+            nullptr
+        );
+
+        env->DeleteLocalRef(string_class);
+        return empty;
+    }
+
+    const int32_t count = voxnexus_mt_n_languages(g_ctx);
+
+    if (count <= 0) {
+        jobjectArray empty = env->NewObjectArray(
+            0,
+            string_class,
+            nullptr
+        );
+
+        env->DeleteLocalRef(string_class);
+        return empty;
+    }
+
+    jobjectArray languages = env->NewObjectArray(
+        count,
+        string_class,
+        nullptr
+    );
+
+    if (!languages) {
+        env->DeleteLocalRef(string_class);
+        return nullptr;
+    }
+
+    for (int32_t i = 0; i < count; ++i) {
+        const char* code =
+            voxnexus_mt_language_code(g_ctx, i);
+
+        if (!code || !*code) {
+            continue;
+        }
+
+        jstring value = env->NewStringUTF(code);
+
+        if (!value || env->ExceptionCheck()) {
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+            }
+
+            continue;
+        }
+
+        env->SetObjectArrayElement(
+            languages,
+            i,
+            value
+        );
+
+        env->DeleteLocalRef(value);
+    }
+
+    env->DeleteLocalRef(string_class);
+
+    return languages;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_womomo8_voxtranslator_MainActivity_nativeTranslate(
     JNIEnv* env,
     jclass,
     jstring input,
+    jstring source_language,
+    jstring target_language,
     jobject callback_target
 ) {
     std::shared_lock<std::shared_mutex> lock(g_mutex);
@@ -183,7 +269,8 @@ Java_com_womomo8_voxtranslator_MainActivity_nativeTranslate(
         );
     }
 
-    jclass target_class = env->GetObjectClass(callback_target);
+    jclass target_class =
+        env->GetObjectClass(callback_target);
 
     if (!target_class || env->ExceptionCheck()) {
         if (env->ExceptionCheck()) {
@@ -214,6 +301,49 @@ Java_com_womomo8_voxtranslator_MainActivity_nativeTranslate(
     }
 
     const std::string text = jstr(env, input);
+    const std::string source = jstr(env, source_language);
+    const std::string target = jstr(env, target_language);
+
+    if (source.empty() || target.empty()) {
+        return env->NewStringUTF(
+            "错误：源语言或目标语言为空"
+        );
+    }
+
+    bool source_supported = false;
+    bool target_supported = false;
+
+    const int32_t language_count =
+        voxnexus_mt_n_languages(g_ctx);
+
+    for (int32_t i = 0; i < language_count; ++i) {
+        const char* code =
+            voxnexus_mt_language_code(g_ctx, i);
+
+        if (!code) {
+            continue;
+        }
+
+        if (source == code) {
+            source_supported = true;
+        }
+
+        if (target == code) {
+            target_supported = true;
+        }
+    }
+
+    if (!source_supported) {
+        return env->NewStringUTF(
+            "错误：当前模型不支持所选源语言"
+        );
+    }
+
+    if (!target_supported) {
+        return env->NewStringUTF(
+            "错误：当前模型不支持所选目标语言"
+        );
+    }
 
     const auto call_started = SteadyClock::now();
 
@@ -231,48 +361,51 @@ Java_com_womomo8_voxtranslator_MainActivity_nativeTranslate(
     const auto status = voxnexus_mt_translate_stream(
         g_ctx,
         text.c_str(),
-        "en",
-        "zh-Hans",
+        source.c_str(),
+        target.c_str(),
         progress_callback,
         &progress,
         &result
     );
 
-    const double native_elapsed = elapsed_ms(call_started);
+    const double native_elapsed =
+        elapsed_ms(call_started);
 
     std::string out;
 
-if (status == VOXNEXUS_MT_OK && result.text) {
-    const std::string final_text = result.text;
-    out = final_text;
+    if (status == VOXNEXUS_MT_OK && result.text) {
+        const std::string final_text = result.text;
+        out = final_text;
 
-    out += "\n\n========== 译文内容诊断 ==========";
+        out += "\n\n========== 译文内容诊断 ==========";
 
-    out += "\n最终译文是否为空：";
-    out += final_text.empty() ? "是" : "否";
+        out += "\n最终译文是否为空：";
+        out += final_text.empty() ? "是" : "否";
 
-    out += "\n最终译文 UTF-8 字节数：";
-    out += std::to_string(final_text.size());
+        out += "\n最终译文 UTF-8 字节数：";
+        out += std::to_string(final_text.size());
 
-    out += "\n最终译文字符数：";
-    out += std::to_string(utf8_character_count(final_text));
+        out += "\n最终译文字符数：";
+        out += std::to_string(
+            utf8_character_count(final_text)
+        );
 
-    out += "\n最后一次回调是否为空：";
-    out += progress.last_partial.empty() ? "是" : "否";
+        out += "\n最后一次回调是否为空：";
+        out += progress.last_partial.empty() ? "是" : "否";
 
-    out += "\n最后一次回调字节数：";
-    out += std::to_string(progress.last_partial.size());
+        out += "\n最后一次回调字节数：";
+        out += std::to_string(progress.last_partial.size());
 
-    out += "\n最后一次回调字符数：";
-    out += std::to_string(
-        utf8_character_count(progress.last_partial)
-    );
+        out += "\n最后一次回调字符数：";
+        out += std::to_string(
+            utf8_character_count(progress.last_partial)
+        );
 
-    out += "\n最终译文与最后回调是否一致：";
-    out += (final_text == progress.last_partial) ? "是" : "否";
+        out += "\n最终译文与最后回调是否一致：";
+        out += (final_text == progress.last_partial) ? "是" : "否";
 
-    out += "\n是否达到输出上限：";
-    out += result.truncated ? "是" : "否";
+        out += "\n是否达到输出上限：";
+        out += result.truncated ? "是" : "否";
 
         out += "\n\n========== 引擎统计 ==========";
 
@@ -320,6 +453,7 @@ if (status == VOXNEXUS_MT_OK && result.text) {
         if (status == VOXNEXUS_MT_ERROR_CANCELLED) {
             out += "\n官方状态：VOXNEXUS_MT_ERROR_CANCELLED";
             out += "\n说明：引擎收到取消请求，或进度回调要求停止。";
+
         } else if (status == VOXNEXUS_MT_ERROR_INFERENCE) {
             out += "\n官方状态：VOXNEXUS_MT_ERROR_INFERENCE";
             out += "\n说明：底层推理发生错误。";
@@ -386,6 +520,7 @@ if (status == VOXNEXUS_MT_OK && result.text) {
             static_cast<int>(result.t_first_token_ms)
         );
         out += " ms";
+
     } else {
         out += "\n首个输出 token：尚未记录到。";
     }
