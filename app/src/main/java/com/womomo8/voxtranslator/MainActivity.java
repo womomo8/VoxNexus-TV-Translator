@@ -16,11 +16,18 @@ import android.text.InputType;
 import android.view.inputmethod.InputMethodManager;
 import android.app.AlertDialog;
 
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.nl.languageid.LanguageIdentification;
+import com.google.mlkit.nl.languageid.LanguageIdentifier;
+
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,8 +39,12 @@ public class MainActivity extends Activity {
 
     private static native String nativeLoad(String path);
 
+    private static native String[] nativeGetLanguages();
+
     private static native String nativeTranslate(
         String text,
+        String sourceLanguage,
+        String targetLanguage,
         MainActivity callbackTarget
     );
 
@@ -60,6 +71,11 @@ public class MainActivity extends Activity {
     private Button translate;
     private Button cancelTranslate;
     private Button downloadModel;
+    private Button sourceLanguageButton;
+    private Button targetLanguageButton;
+
+    private volatile String selectedSourceLanguage = "";
+    private volatile String selectedTargetLanguage = "";
 
     private static final String MODEL_URL =
         "https://github.com/womomo8/VoxNexus-TV-Translator/releases/download/model-v1.0/VoxNexus-MT-0.6B-Q4_0.gguf";
@@ -193,6 +209,20 @@ public class MainActivity extends Activity {
 
         root.addView(input);
 
+        sourceLanguageButton = new Button(this);
+        sourceLanguageButton.setText("源语言：自动识别");
+        sourceLanguageButton.setOnClickListener(
+            v -> showLanguagePicker(true)
+        );
+        root.addView(sourceLanguageButton);
+
+        targetLanguageButton = new Button(this);
+        targetLanguageButton.setText("目标语言：跟随系统语言");
+        targetLanguageButton.setOnClickListener(
+            v -> showLanguagePicker(false)
+        );
+        root.addView(targetLanguageButton);
+
         translate = new Button(this);
         translate.setId(View.generateViewId());
 
@@ -213,7 +243,7 @@ public class MainActivity extends Activity {
         cancelTranslate.setText("取消翻译");
         cancelTranslate.setEnabled(false);
         cancelTranslate.setVisibility(View.GONE);
-        
+
         cancelTranslate.setOnClickListener(
             v -> cancelCurrentTranslation()
         );
@@ -498,7 +528,6 @@ public class MainActivity extends Activity {
             });
         });
     }
-    
     private void importAndLoad(InputStream in) throws Exception {
         File dest = new File(
             getFilesDir(),
@@ -698,7 +727,8 @@ public class MainActivity extends Activity {
             });
 
             throw new IOException(message, e);
-                } finally {
+
+        } finally {
             try {
                 in.close();
             } catch (IOException ignored) {
@@ -979,7 +1009,8 @@ public class MainActivity extends Activity {
                             "原模型重新加载失败：" +
                             recoveryError.getMessage();
                     }
-                }                                
+                }
+
                 final boolean loaded = modelLoaded;
                 final String message =
                     e.getMessage() +
@@ -1002,7 +1033,6 @@ public class MainActivity extends Activity {
                     downloadModel.setEnabled(true);
                 });
 
-
             } finally {
                 if (connection != null) {
                     connection.disconnect();
@@ -1011,279 +1041,3 @@ public class MainActivity extends Activity {
         });
     }
     
-    private void showError(String message) {
-        runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) {
-                return;
-            }
-
-            status.setText(message);
-        });
-    }
-
-    // Called by JNI on the native translation worker thread.
-    private void onNativeProgress(String partial) {
-        firstProgressReceived = true;
-
-        final int callbackId = translationId;
-
-        runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) {
-                return;
-            }
-
-            if (!translationRunning) {
-                return;
-            }
-
-            if (translationId != callbackId) {
-                return;
-            }
-
-            if (cancelRequested) {
-                return;
-            }
-
-            output.setText(
-                "正在生成中文译文：\n\n" + partial
-            );
-
-            status.setText(
-                "已经收到中文译文，正在继续生成……"
-            );
-
-            outputScroll.post(
-                () -> outputScroll.fullScroll(
-                    View.FOCUS_DOWN
-                )
-            );
-        });
-    }
-
-    private void cancelCurrentTranslation() {
-        if (!translationRunning) {
-            return;
-        }
-
-        cancelRequested = true;
-
-        cancelTranslate.setEnabled(false);
-
-        status.setText(
-            "正在请求引擎停止翻译……"
-        );
-
-        nativeCancel();
-    }
-
-    private void runTranslation() {
-        if (translationRunning || !modelLoaded) {
-            return;
-        }
-
-        String text = input.getText().toString().trim();
-
-        if (text.isEmpty()) {
-            return;
-        }
-
-        translationRunning = true;
-
-        cancelRequested = false;
-        timeoutTriggered = false;
-        firstProgressReceived = false;
-
-        final int currentId = ++translationId;
-
-        translationStartedAt =
-            SystemClock.elapsedRealtime();
-
-        translate.setEnabled(false);
-        cancelTranslate.setEnabled(true);
-        cancelTranslate.setVisibility(View.VISIBLE);
-
-        output.setText(
-            "正在等待模型输出第一个中文译文……"
-        );
-
-        status.setText(
-            "正在处理英文，请等待……"
-        );
-
-        waitingTask = new Runnable() {
-            @Override
-            public void run() {
-                if (!translationRunning ||
-                    translationId != currentId ||
-                    firstProgressReceived ||
-                    cancelRequested) {
-
-                    return;
-                }
-
-                long seconds =
-                    (
-                        SystemClock.elapsedRealtime() -
-                        translationStartedAt
-                    ) / 1000;
-
-                status.setText(
-                    "正在等待第一个中文译文……已等待 " +
-                    seconds + " 秒"
-                );
-
-                mainHandler.postDelayed(
-                    this,
-                    1000
-                );
-            }
-        };
-
-        mainHandler.postDelayed(
-            waitingTask,
-            1000
-        );
-
-        timeoutTask = () -> {
-            if (translationRunning &&
-                translationId == currentId) {
-
-                timeoutTriggered = true;
-                cancelRequested = true;
-
-                cancelTranslate.setEnabled(false);
-
-                status.setText(
-                    "翻译超过180秒，正在请求引擎停止……"
-                );
-
-                nativeCancel();
-            }
-        };
-
-        mainHandler.postDelayed(
-            timeoutTask,
-            TRANSLATION_TIMEOUT
-        );
-
-        worker.execute(() -> {
-            long start = SystemClock.elapsedRealtime();
-
-            String result;
-
-            try {
-                result = nativeTranslate(
-                    text,
-                    this
-                );
-
-            } catch (Exception e) {
-                result =
-                    "翻译程序异常：" + e.getMessage();
-            }
-
-            long elapsed =
-                SystemClock.elapsedRealtime() - start;
-
-            final String finalResult = result;
-            final long finalElapsed = elapsed;
-
-            mainHandler.removeCallbacks(timeoutTask);
-            mainHandler.removeCallbacks(waitingTask);
-
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                if (translationId != currentId) {
-                    return;
-                }
-
-                translationRunning = false;
-
-                cancelTranslate.setEnabled(false);
-                cancelTranslate.setVisibility(View.GONE);
-
-                translate.setEnabled(modelLoaded);
-
-                output.setText(
-                    finalResult +
-                    "\n\n界面总耗时：" +
-                    finalElapsed +
-                    " ms"
-                );
-
-                outputScroll.post(
-                    () -> outputScroll.fullScroll(
-                        View.FOCUS_DOWN
-                    )
-                );
-
-                if (timeoutTriggered) {
-                    status.setText(
-                        "已达到180秒保护上限。" +
-                        "诊断信息已显示在下方。"
-                    );
-
-                } else if (cancelRequested) {
-                    status.setText(
-                        "翻译已手动停止。"
-                    );
-
-                } else {
-                    status.setText(
-                        "本次翻译已结束。"
-                    );
-                }
-            });
-        });
-    }
-
-@Override
-public void onBackPressed() {
-    if (exitRequested) {
-        return;
-    }
-
-    exitRequested = true;
-
-    status.setText("正在停止翻译并释放模型，请稍候……");
-    translate.setEnabled(false);
-    cancelTranslate.setEnabled(false);
-
-    if (translationRunning) {
-        cancelRequested = true;
-        nativeCancel();
-    }
-
-    worker.execute(() -> {
-        nativeClose();
-
-runOnUiThread(() -> {
-    modelLoaded = false;
-    finish();
-    android.os.Process.killProcess(
-        android.os.Process.myPid()
-    );
-});
-    });
-}
-    
-    @Override
-    protected void onDestroy() {
-        mainHandler.removeCallbacksAndMessages(null);
-
-if (!exitRequested) {
-    if (translationRunning) {
-        nativeCancel();
-    }
-
-    worker.execute(
-        MainActivity::nativeClose
-    );
-}
-
-        super.onDestroy();
-    }
-}
